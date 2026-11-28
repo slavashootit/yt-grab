@@ -505,7 +505,7 @@
 
   <!-- queue -->
   <section class="view" id="view-queue">
-    <div class="page-head"><div><h2>Черга</h2><p class="lead">Завантаження, конвертація і субтитри</p></div><button class="btn" id="clear-btn">Прибрати завершені</button></div>
+    <div class="page-head"><div><h2>Черга</h2><p class="lead" id="queue-lead">Завантаження, конвертація і субтитри</p></div><button class="btn" id="clear-btn">Прибрати завершені</button></div>
     <div id="jobs"></div>
     <div class="empty" id="jobs-empty" hidden>Тут з'являтимуться завантаження, конвертації й субтитри</div>
   </section>
@@ -1182,6 +1182,7 @@ function renderBatchResult(res) {
 // ---------- queue ----------
 function jobTag(j) {
   if (j.kind === "setup") return "інструменти";
+  if (j.kind === "resume") return "MP4";
   if (j.kind === "convert") return "→ " + esc(j.quality);
   if (j.kind === "transcribe") return "SRT · " + esc(j.quality);
   if (j.kind === "photos") return "фото";
@@ -1197,6 +1198,7 @@ async function loadJobs() {
   $("#badge-convert").textContent = busy("convert");
   $("#badge-subs").textContent = busy("transcribe");
   renderQueue(state.jobs);
+  renderQueueSummary(state.jobs);
   const setupDone = state.jobs.filter((j) => j.kind === "setup" && j.status === "done").map((j) => j.id).join();
   if (setupDone && setupDone !== state.seenSetup) {
     state.seenSetup = setupDone;
@@ -1208,10 +1210,42 @@ async function loadJobs() {
   renderDock(state.jobs);
 }
 
+// One line over the whole queue: how many files are left and roughly how long it will take.
+function fmtLeft(sec) {
+  const m = Math.max(1, Math.round(sec / 60));
+  return m < 60 ? `${m} хв` : `${Math.floor(m / 60)} год ${String(m % 60).padStart(2, "0")} хв`;
+}
+function renderQueueSummary(list) {
+  const convs = list.filter((j) => j.converting && j.conv).map((j) => j.conv);
+  const speed = convs.reduce((a, c) => a + c.speed, 0);
+  if (speed) state.convSpeed = speed;  // between two files no ffmpeg runs: keep the last known speed
+  const parts = [];
+  const downloads = list.filter((j) => !j.auto && j.kind !== "convert" && (j.status === "running" || j.status === "queued"));
+  if (downloads.length) {
+    const running = downloads.filter((j) => j.status === "running").length;
+    parts.push(`Качаю: ${running}` + (downloads.length > running ? ` · чекають: ${downloads.length - running}` : ""));
+  }
+  if (convs.length) {
+    const total = convs.reduce((a, c) => a + c.total, 0);
+    const done = convs.reduce((a, c) => a + c.done, 0);
+    const media = convs.reduce((a, c) => a + c.left_media, 0);
+    parts.push(`MP4: готово ${done} з ${total} файлів` + (state.convSpeed && media ? ` · ще ≈ ${fmtLeft(media / state.convSpeed)}` : ""));
+  }
+  const text = parts.length ? parts.join(" · ") : "Завантаження, конвертація і субтитри";
+  if ($("#queue-lead").textContent !== text) $("#queue-lead").textContent = text;
+}
+
 // Cards are updated in place (not re-rendered), so the progress frame and state changes can animate.
 const dockCards = new Map();
 function dockMeta(j) {
-  if (j.converting) return "Конвертую в MP4";
+  if (j.converting) {
+    const c = j.conv;
+    if (!c) return "Конвертую в MP4";
+    // A few files convert at once for the whole queue, so other downloads' files wait their turn.
+    if (!c.index) return `MP4: чекає черги · готово ${c.done} з ${c.total}`;
+    if (c.running > 1) return `Конвертую в MP4 · готово ${c.done} з ${c.total} · зараз ${c.running} ${c.running < 5 ? "файли" : "файлів"}`;
+    return [`Конвертую в MP4 · файл ${c.index} з ${c.total}`, Math.round(c.file_percent) + "%", c.eta ? "ще " + c.eta : ""].filter(Boolean).join(" · ");
+  }
   if (j.status === "queued") return "Чекає своєї черги";
   if (j.status === "running") {
     const verb = { convert: "Конвертую", transcribe: "Розпізнаю", setup: "Встановлюю" }[j.kind] || "Качаю";
@@ -1245,9 +1279,9 @@ function updateDockCard(el, j, compact, actions) {
   const prog = el.querySelector(".prog");
   if (!prog.dataset.len) prog.dataset.len = prog.getTotalLength();
   const len = +prog.dataset.len;
-  const pct = j.converting ? 100 : Math.max(0, Math.min(100, j.percent || 0));
+  const pct = j.converting ? (j.conv ? j.conv.percent : 100) : Math.max(0, Math.min(100, j.percent || 0));
   prog.style.strokeDasharray = `${(len * pct) / 100} ${len}`;
-  el.querySelector(".dbadge").textContent = status === "queued" ? "В черзі" : status === "running" ? (j.converting ? "MP4" : Math.round(pct) + "%")
+  el.querySelector(".dbadge").textContent = status === "queued" ? "В черзі" : status === "running" ? (j.converting ? (j.conv ? `MP4 ${j.conv.done}/${j.conv.total}` : "MP4") : Math.round(pct) + "%")
     : status === "done" ? "Готово" : status === "error" ? "Помилка" : "";
   const title = el.querySelector(".dtitle");
   if (title.textContent !== j.title) { title.textContent = j.title; title.title = j.title; }

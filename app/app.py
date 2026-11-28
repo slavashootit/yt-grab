@@ -88,6 +88,8 @@ jobs: dict[str, "Job"] = {}
 job_slots = threading.Semaphore(MAX_PARALLEL_JOBS)
 # Encoding saturates the CPU/GPU, so conversions run one at a time.
 convert_slots = threading.Semaphore(1)
+# Automatic MP4s (x264 "veryfast") run several at once: the CPU, not the single hardware encoder, does the work.
+fast_convert_slots = threading.Semaphore(converter.FAST_PARALLEL)
 transcribe_slots = threading.Semaphore(1)
 
 
@@ -545,6 +547,8 @@ class Job:
         self.cancelled = False
         self.parent: Job | None = None  # the download an automatic MP4 conversion belongs to
         self.converting = 0  # automatic MP4 conversions still running for this download
+        self.children: list[Job] = []  # those automatic MP4 conversions, for "файл 3 з 7" on the card
+        self.fast = False  # automatic MP4: software x264, several at a time
         self.date_from = ""
         self.date_to = ""
         self.interrupted = False  # stopped because YT Grab was closed, not by the user
@@ -564,6 +568,7 @@ class Job:
             "error": self.error, "note": self.note, "files": list(self.files), "created": self.created,
             "date_from": self.date_from, "date_to": self.date_to, "interrupted": self.interrupted,
             "thumbnail": self.thumbnail, "section": self.section, "auto": self.is_auto(),
+            "parent": self.parent.id if self.parent is not None else "",
         }
         for key in ("preset", "res", "engine", "language", "want_txt", "want_summary", "platform"):
             if hasattr(self, key):
@@ -620,7 +625,34 @@ class Job:
             "status": self.status, "percent": self.percent, "speed": self.speed,
             "eta": self.eta, "item": self.item, "current": self.current, "error": self.error,
             "files": self.files, "created": self.created, "converting": self.converting,
-            "date_from": self.date_from, "date_to": self.date_to,
+            "date_from": self.date_from, "date_to": self.date_to, "conv": self.conversion_progress(),
+        }
+
+    def conversion_progress(self) -> dict | None:
+        """Where this download's automatic MP4 conversions are: which file, how many left, how long."""
+        if not self.converting or not self.children:
+            return None
+        total = len(self.children)
+        finished = [c for c in self.children if c.status in ("done", "error", "cancelled")]
+        running = [c for c in self.children if c.status == "running"]
+        left_media = 0.0  # seconds of video still to convert: with ffmpeg's speed it gives the time left
+        for c in self.children:
+            if c.status in ("queued", "running"):
+                duration = float((getattr(c, "info", None) or {}).get("duration") or 0)
+                left_media += duration * (1 - (c.percent / 100 if c.status == "running" else 0))
+        speed = 0.0  # summed over the files converting at once: the queue's total pace
+        for c in running:
+            try:
+                speed += float(c.speed[:-1]) if c.speed.endswith("x") else 0.0
+            except ValueError:
+                pass
+        part = sum(c.percent for c in running) / 100
+        return {
+            "total": total, "done": len(finished), "running": len(running),
+            "index": len(finished) + 1 if running else 0,  # 0 = waiting for other downloads' conversions
+            "percent": min(100.0, (len(finished) + part) / total * 100),
+            "file_percent": running[0].percent if running else 0.0,
+            "eta": running[0].eta if len(running) == 1 else "", "left_media": round(left_media, 1), "speed": speed,
         }
 
 
@@ -737,6 +769,8 @@ def run_job(job: Job) -> None:
 def queue_mp4(job: Job, cfg: dict) -> None:
     """After a download, turn every fetched video into an MP4 (remux when possible)."""
     queued, skipped = 0, 0
+    if not job.converting:
+        job.children = []  # a retried download starts its "файл N з M" count afresh
     for path in job.files:
         if Path(path).suffix.lower() in AUDIO_EXT | IMAGE_EXT:
             continue
@@ -801,7 +835,7 @@ def run_ffmpeg(job: Job, cmd: list[str], duration: float) -> tuple[int, str]:
 
 
 def run_convert(job: Job) -> None:
-    with convert_slots:
+    with fast_convert_slots if job.fast else convert_slots:
         if job.cancelled:
             job.status = "cancelled"
             report_to_parent(job, Path(job.info["path"]), Path(job.info["path"]))
@@ -815,11 +849,11 @@ def run_convert(job: Job) -> None:
         elif job.replace and src.suffix.lower() == ".mp4" and not keep_original:
             dst = src  # an AV1/VP9 .mp4 is re-encoded and takes the original's place
         part = dst.with_name(dst.name[: -len(".mp4")] + ".part.mp4")
-        hardware = True
+        hardware = not job.fast
         try:
             job.status = "running"
             while True:
-                cmd, notes = converter.build_command(info, job.preset, job.res, str(part), hardware)
+                cmd, notes = converter.build_command(info, job.preset, job.res, str(part), hardware, fast=job.fast)
                 job.note = " ".join(notes)
                 code, err = run_ffmpeg(job, cmd, info["duration"])
                 if code == 0 or job.cancelled or not converter.is_hardware(cmd):
@@ -877,6 +911,7 @@ def start_convert(path: str, preset: str, res: str, replace: bool = False, paren
     job = Job(str(src), src.name, label, False, kind="convert")
     job.info, job.preset, job.res, job.replace = info, preset, res, replace
     job.parent = parent
+    job.fast = parent is not None and preset in ("h264", "remux")
     if preset == "remux":
         converter.build_command(info, preset, res, "/dev/null", False)  # validate codecs up front
     with jobs_lock:
@@ -887,6 +922,7 @@ def start_convert(path: str, preset: str, res: str, replace: bool = False, paren
         jobs[job.id] = job
         if parent is not None:
             parent.converting += 1  # counted before the thread starts, so a fast finish can't race it
+            parent.children.append(job)
     threading.Thread(target=run_convert, args=(job,), daemon=True).start()
     return job
 
@@ -1664,6 +1700,7 @@ def load_jobs() -> None:
         items = json.loads(JOBS_FILE.read_text("utf-8"))
     except (OSError, ValueError):
         return
+    resume: list[tuple[Job, dict]] = []
     with jobs_lock:
         for item in items if isinstance(items, list) else []:
             try:
@@ -1671,12 +1708,48 @@ def load_jobs() -> None:
             except (KeyError, TypeError, ValueError):
                 continue
             jobs[job.id] = job
+            unfinished = item.get("status") in ("queued", "running") or item.get("interrupted")
+            if job.kind == "convert" and item.get("auto") and unfinished:
+                resume.append((job, item))
+    resume.sort(key=lambda pair: float(pair[1].get("created") or 0))  # oldest first, as they were queued
+    # Probing a couple hundred files takes a few seconds: do not hold the window back for it.
+    threading.Thread(target=resume_conversions, args=(resume,), daemon=True).start()
+
+
+def resume_conversions(items: list[tuple[Job, dict]]) -> None:
+    """Automatic MP4s cut off by quitting YT Grab start again by themselves: a download's "Повторити" can't
+    bring them back, since yt-dlp sees everything as already downloaded."""
+    orphans: Job | None = None
+    for old, item in items:
+        if not hasattr(old, "preset") or not Path(old.url).is_file():
+            continue
+        parent = jobs.get(str(item.get("parent") or ""))
+        if parent is None:
+            if orphans is None:  # saved by an older YT Grab without the download's id: one card for all of them
+                orphans = Job("", "MP4 після перезапуску YT Grab", "", False, kind="resume")
+                orphans.status, orphans.percent = "done", 100.0
+                with jobs_lock:
+                    jobs[orphans.id] = orphans
+            parent = orphans
+        try:
+            start_convert(old.url, old.preset, str(getattr(old, "res", "source")), replace=old.replace, parent=parent)
+        except ValueError as exc:
+            print(f"MP4 not resumed: {old.url}: {exc}", flush=True)
+            continue
+        with jobs_lock:
+            jobs.pop(old.id, None)
+            parent.note = "Продовжую MP4 після перезапуску"
 
 
 def jobs_snapshot() -> str:
     with jobs_lock:
         kept = sorted((j for j in jobs.values() if j.kind in RETRY_KINDS), key=lambda j: j.created, reverse=True)
-        return json.dumps([j.to_disk() for j in kept[:HISTORY_LIMIT]], ensure_ascii=False, indent=1)
+        # Unfinished jobs are always kept (a batch of 200 MP4s must survive a restart); finished automatic MP4s
+        # are not, they live on in their download's files, and must not push the downloads out of the history.
+        live = [j for j in kept if j.status in ("queued", "running")]
+        done = [j for j in kept if j.status not in ("queued", "running") and not j.is_auto()]
+        keep = {j.id for j in live + done[:HISTORY_LIMIT]}
+        return json.dumps([j.to_disk() for j in kept if j.id in keep], ensure_ascii=False, indent=1)
 
 
 def save_jobs(snapshot: str) -> None:
