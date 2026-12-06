@@ -732,6 +732,8 @@ def run_job(job: Job) -> None:
                     tail = (tail + [line])[-20:]
                     track_phase(job, line)
             code = job.proc.wait()
+            if code and (job.date_from or job.date_to) and "Aborting remaining downloads" in "\n".join(tail):
+                code = 0  # --break-match-filters reached the first video outside the period: a normal stop, not an error
             job.files = [l for l in Path(files_log).read_text("utf-8").splitlines() if l.strip()]
             if job.mp4 and job.files and not job.cancelled:
                 queue_mp4(job, cfg)
@@ -1283,8 +1285,12 @@ def run_photos(job: Job) -> None:
 PROFILE_TABS = {"reels": "рілси", "posts": "пости"}
 
 
+# One profile at a time: several gallery-dl runs on one Instagram login get rate-limited.
+profile_slot = threading.Semaphore(1)
+
+
 def run_profile(job: Job) -> None:
-    with job_slots:
+    with profile_slot, job_slots:
         if job.cancelled:
             job.status = "cancelled"
             return
@@ -1367,8 +1373,12 @@ def start_profile(url: str, tab: str, date_from: str, date_to: str, mp4: bool) -
 
 # ---------- batches ----------
 
-def start_batch(urls: list, quality: str, mp4: bool) -> dict:
-    """Queue many links from any sites at once; photo posts are routed to gallery-dl by run_job."""
+def start_batch(urls: list, quality: str, mp4: bool, profile_tab: str = "reels",
+                date_from: str = "", date_to: str = "") -> dict:
+    """Queue many links from any sites at once; photo posts are routed to gallery-dl by run_job.
+
+    Instagram profiles share one tab and date range, chosen once for the whole batch.
+    """
     added, errors, seen = [], [], set()
     duplicates = 0
     for raw in urls[:200]:
@@ -1382,11 +1392,14 @@ def start_batch(urls: list, quality: str, mp4: bool) -> dict:
                 continue
             seen.add(url)
             if sites.instagram_profile(url):
-                raise ValueError("Це профіль: встав його окремо на головній, щоб обрати період")
-            job = start_job(url, "", quality, use_archive=True, mp4=mp4)
+                # A link that names its tab (/reels/, /posts/) keeps it; a bare profile takes the batch choice.
+                named = re.search(r"/(reels|posts)/?$", urlparse(url).path)
+                job = start_profile(url, named.group(1) if named else profile_tab, date_from, date_to, mp4)
+            else:
+                job = start_job(url, "", quality, use_archive=True, mp4=mp4)
             added.append({"url": url, "id": job.id})
         except ValueError as exc:
-            if str(exc) == "Це вже качається":
+            if str(exc) in ("Це вже качається", "Цей профіль уже качається"):
                 duplicates += 1
             else:
                 errors.append({"url": raw, "error": str(exc)})
@@ -2029,7 +2042,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(urls, list) or not urls:
                     raise ValueError("Встав хоча б одне посилання")
                 mp4 = bool(data.get("mp4", load_settings().get("auto_mp4")))
-                self._send_json(start_batch(urls, str(data.get("quality", "best")), mp4))
+                date_from, date_to = parse_dates(data)
+                self._send_json(start_batch(urls, str(data.get("quality", "best")), mp4,
+                                            str(data.get("profile_tab") or "reels"), date_from, date_to))
             elif path == "/api/probe":
                 src = Path(os.path.expanduser(str(data.get("path", "")).strip())).resolve()
                 if not src.is_file():

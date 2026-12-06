@@ -176,6 +176,10 @@
   .profile-go { width: 100%; }
   .profile-note { color: var(--muted); font-size: 12.5px; margin-top: 10px; line-height: 1.5; }
   .result .alert { margin: 0 0 14px; }
+  .batch-profiles { margin-top: 12px; }
+  .batch-profiles[hidden] { display: none; }
+  .batch-profiles .row { margin-top: 0; gap: 14px; flex-wrap: wrap; }
+  .batch-profiles .profile-note { margin-top: 8px; }
   .batch-result { margin-top: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; background: var(--surface); line-height: 1.5; }
   .batch-result .bad { color: #ffb4bb; margin-top: 6px; }
   .batch-result ul { margin: 4px 0 0; padding-left: 18px; }
@@ -476,7 +480,7 @@
       </form>
       <div class="links">YouTube, Instagram, TikTok, Threads і ще понад тисяча сайтів · <a href="#" id="batch-link">кілька посилань одразу</a> · <a href="#" id="txt-link">посилання з .txt</a><input type="file" id="txt-input" accept=".txt,.csv,text/plain" multiple hidden></div>
       <div class="batch" id="batch" hidden>
-      <textarea class="field-input" id="batch-urls" rows="6" placeholder="Кожне посилання з нового рядка: YouTube, Instagram, TikTok і будь-що ще. Фото-пости теж"></textarea>
+      <textarea class="field-input" id="batch-urls" rows="6" placeholder="Кожне посилання з нового рядка: YouTube, Instagram, TikTok і будь-що ще. Фото-пости й профілі Instagram теж"></textarea>
       <div class="row">
         <select class="field-input" id="batch-quality">
           <option value="best">Найкраща якість</option><option value="2160">До 4K</option><option value="1440">До 1440p</option>
@@ -484,6 +488,14 @@
         </select>
         <label class="check"><input type="checkbox" data-mp4> Одразу в MP4</label>
         <button class="btn primary" id="batch-go">Завантажити все</button>
+      </div>
+      <div class="batch-profiles" id="batch-profiles" hidden>
+        <div class="period-label" id="batch-profiles-label"></div>
+        <div class="row">
+          <div class="seg" data-btab><button type="button" data-v="reels" class="on">Рілси</button><button type="button" data-v="posts">Усі пости</button></div>
+          <div class="seg" data-bperiod><button type="button" data-v="7">7 днів</button><button type="button" data-v="30" class="on">30 днів</button><button type="button" data-v="90">3 місяці</button><button type="button" data-v="all">Увесь час</button></div>
+        </div>
+        <div class="profile-note">З кожного профілю беру до 100 останніх постів за цей період. Профілі качаються по одному, щоб Instagram не обмежив вхід.</div>
       </div>
       <div class="batch-result" id="batch-result" hidden></div>
     </div>
@@ -1153,16 +1165,45 @@ $("#batch-link").addEventListener("click", (ev) => {
   $("#batch [data-mp4]").checked = wantMp4();
   if (!$("#batch").hidden) $("#batch-urls").focus();
 });
+// Mirrors sites.instagram_profile: a bare profile link, optionally with /reels/ or /posts/.
+const IG_RESERVED = ["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "about", "developer", "legal", "web", "challenge", "s", "share"];
+function isIgProfile(link) {
+  try {
+    const u = new URL(link);
+    if (u.hostname !== "instagram.com" && !u.hostname.endsWith(".instagram.com")) return false;
+    const m = u.pathname.match(/^\/([A-Za-z0-9._]{1,30})\/?(?:(?:reels|posts)\/?)?$/);
+    return !!m && !IG_RESERVED.includes(m[1].toLowerCase());
+  } catch { return false; }
+}
+const batchPick = { tab: "reels", period: "30" };
+function syncBatchProfiles() {
+  const n = extractUrls($("#batch-urls").value).filter(isIgProfile).length;
+  $("#batch-profiles").hidden = !n;
+  $("#batch-profiles-label").textContent = `Профілі Instagram: ${n} · що качати й за який період`;
+}
+$("#batch-urls").addEventListener("input", syncBatchProfiles);
+[["[data-btab]", "tab"], ["[data-bperiod]", "period"]].forEach(([sel, key]) => {
+  const box = $("#batch-profiles " + sel);
+  box.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    batchPick[key] = b.dataset.v;
+    box.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  });
+});
 $("#batch-go").addEventListener("click", async () => {
   const urls = extractUrls($("#batch-urls").value);
   if (!urls.length) return toast("Встав хоча б одне посилання");
+  const profiles = { profile_tab: batchPick.tab };
+  if (batchPick.period !== "all") profiles.date_from = isoDay(new Date(Date.now() - (+batchPick.period - 1) * 864e5));
   const btn = $("#batch-go");
   btn.disabled = true;
   try {
-    const res = await api("/api/batch", { urls, quality: $("#batch-quality").value, mp4: wantMp4() });
+    const res = await api("/api/batch", { urls, quality: $("#batch-quality").value, mp4: wantMp4(), ...profiles });
     renderBatchResult(res);
     // Keep only the links that did not go through, so they can be fixed and sent again.
     $("#batch-urls").value = res.errors.map((e) => e.url).join("\n");
+    syncBatchProfiles();
     if (res.added.length) loadJobs();
   } catch (e) { toast(e.message); }
   finally { btn.disabled = false; }
@@ -1734,6 +1775,7 @@ function useUrls(urls) {
   $("#batch").hidden = false;
   const current = $("#batch-urls").value.trim();
   $("#batch-urls").value = (current ? current + "\n" : "") + urls.join("\n");
+  syncBatchProfiles();
   toast(`Додано посилань: ${urls.length}. Обери якість і натисни «Завантажити все»`);
 }
 async function urlsFromFiles(files) {
