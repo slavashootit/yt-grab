@@ -9,6 +9,8 @@
 <meta property="og:description" content="YouTube, Instagram, TikTok і ще 1000+ сайтів. До 8K і HDR, одразу в MP4, субтитри локально. Безкоштовно.">
 <meta property="og:image" content="https://slavashootit.github.io/yt-grab/home.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/yt-grab/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/yt-grab/en/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff6b4a'/%3E%3Cstop offset='1' stop-color='%23ff6b4a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M32 15v24M21 29l11 11 11-11M19 49h26' fill='none' stroke='%231a0d08' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -92,6 +94,12 @@
     padding: 7px 14px; border-radius: 9px; color: var(--on-accent); background: var(--accent);
   }
   @media (max-width: 760px) { nav { display: none; } .nav-dl { display: inline-block; } }
+  .lang { display: flex; gap: 2px; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; font-weight: 600; }
+  .lang a, .lang b { padding: 4px 8px; border-radius: 6px; text-decoration: none; }
+  .lang a { color: var(--muted); }
+  .lang a:hover { color: var(--text); }
+  .lang b { background: var(--surface-2); }
+  @media (max-width: 760px) { header .wrap { gap: 10px; } }
 
   /* Hero */
   .hero { padding: 72px 0 36px; text-align: center; position: relative; }
@@ -345,6 +353,8 @@
   .step p { margin: 0; color: var(--muted); font-size: 14.5px; }
   code.i { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere; }
 
+  .plans { padding: 20px 0 50px; }
+
   /* FAQ */
   .faq { padding: 30px 0 70px; }
   .faq-list { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 10px; }
@@ -387,6 +397,7 @@
       <a href="https://github.com/slavashootit/yt-grab">GitHub</a>
     </nav>
     <a class="nav-dl" href="https://github.com/slavashootit/yt-grab/releases/latest/download/YT-Grab.dmg">Скачати</a>
+    <div class="lang"><b aria-current="true">UA</b><a href="en/" hreflang="en" lang="en" aria-label="English version">EN</a></div>
   </div>
 </header>
 
@@ -504,17 +515,21 @@
       <p class="sublead">Один застосунок замість сайтів-качалок з рекламою, лімітами й водяними знаками.</p>
       <div class="grid">
         <div class="card"><div class="emoji">🎬</div><h3>Найкраща якість</h3><p>Аж до 8K і HDR. Будь-яка якість на вибір або лише звук у MP3 320 kbps.</p></div>
-        <div class="card"><div class="emoji">⚡️</div><h3>Одразу в MP4</h3><p>H.264, а для 4K/8K і HDR HEVC. Якщо відео вже в H.264/HEVC, просто перепаковує без втрат.</p></div>
+        <div class="card"><div class="emoji">⚡️</div><h3>Одразу в MP4</h3><p>H.264, а для 4K/8K і HDR HEVC. Якщо відео вже в H.264/HEVC, просто перепаковує без втрат. У H.264 конвертує по три файли одразу, а перерване після перезапуску доробляє сам.</p></div>
         <div class="card"><div class="emoji">✂️</div><h3>Шматок за таймкодами</h3><p>«З 12:30 до 14:05», і качається тільки цей відрізок, з точним різом. Не треба тягнути дві години заради хвилини.</p></div>
         <div class="card"><div class="emoji">📎</div><h3>Посилання з буфера</h3><p>Скопіював посилання, повернувся в YT Grab, і прев'ю вже на екрані. Якість запам'ятовується для кожного сайту.</p></div>
-        <div class="card"><div class="emoji">🔁</div><h3>Черга, що не губиться</h3><p>Переживає перезапуск, має «Повторити» на помилках, показує стан словами й надсилає сповіщення, коли все готово.</p></div>
-        <div class="card"><div class="emoji">📚</div><h3>Плейлисти й канали</h3><p>Цілком або лише за період: 7 днів, місяць чи свої дати. Повторний запуск докачує лише нові відео.</p></div>
-        <div class="card"><div class="emoji">📅</div><h3>Профіль Instagram за період</h3><p>Встав профіль, обери рілси чи всі пости й дати, і YT Grab скачає все за цей час. Закріплені пропускає.</p></div>
+        <div class="card"><div class="emoji">🔁</div><h3>Черга, що не губиться</h3><p>Переживає перезапуск, має «Повторити» на помилках, показує стан словами й час до кінця конвертації. Коли вікно у фоні, macOS сповістить, що все готово.</p></div>
+        <div class="card"><div class="emoji">📚</div><h3>Плейлисти й канали</h3><p>Цілком або лише за період: 7 днів, 30 днів, 3 місяці чи свої дати. Повторний запуск докачує лише нові відео.</p></div>
+        <div class="card"><div class="emoji">📅</div><h3>Профіль Instagram за період</h3><p>Встав профіль, обери рілси чи всі пости й період. YT Grab скачає до 100 останніх постів за цей час, закріплені пропустить. Потрібен вхід через cookies браузера.</p></div>
         <div class="card"><div class="emoji">🖼</div><h3>Фото-пости</h3><p>Каруселі Instagram, слайдшоу TikTok разом з музикою й фото-пости Threads.</p></div>
-        <div class="card"><div class="emoji">📋</div><h3>Пачка посилань</h3><p>YouTube, Instagram, TikTok упереміш: встав списком або скинь <code class="i">.txt</code>. Повтори й фото-пости розбирає сам.</p></div>
+        <div class="card"><div class="emoji">📋</div><h3>Пачка посилань</h3><p>YouTube, Instagram, TikTok упереміш: встав списком або скинь <code class="i">.txt</code>. Можна й кілька профілів Instagram. Повтори й фото-пости розбирає сам.</p></div>
         <div class="card"><div class="emoji">🔄</div><h3>Конвертер у MP4</h3><p>Перетягни файли чи цілу папку з Finder. H.264 для будь-яких програм, HEVC для 4K і HDR.</p></div>
         <div class="card"><div class="emoji">💬</div><h3>Субтитри з відео</h3><p>Video → SRT локально через NVIDIA Parakeet або Whisper, чи через Groq. Десятки мов.</p></div>
-        <div class="card"><div class="emoji">📝</div><h3>Підсумок розмови</h3><p>Головні думки, ключові моменти з таймкодами й домовленості в <code class="i">.md</code>. Локально, без реєстрацій.</p></div>
+        <div class="card"><div class="emoji">📝</div><h3>Підсумок розмови</h3><p>Головні думки, ключові моменти з таймкодами й домовленості в <code class="i">.md</code>. Локально на Маці з чипом Apple або через Groq.</p></div>
+        <div class="card"><div class="emoji">🗂</div><h3>Усе завантажене</h3><p>Список файлів з мініатюрами й пошуком за назвою. Звідси ж їх зручно відправити в конвертер чи субтитри.</p></div>
+        <div class="card"><div class="emoji">🖱</div><h3>Просто перетягни</h3><p>Посилання з браузера, <code class="i">.txt</code> зі списком, а з Finder файли чи цілі папки в конвертер і субтитри.</p></div>
+        <div class="card"><div class="emoji">🔑</div><h3>Вхід через браузер</h3><p>Для відео 18+, приватних плейлистів і сайтів, що просять увійти, YT Grab бере cookies з обраного браузера.</p></div>
+        <div class="card"><div class="emoji">♻️</div><h3>Оновлення</h3><p>yt-dlp перевіряється раз на добу й оновлюється, коли черга вільна. Нову версію YT Grab можна поставити кнопкою в Налаштуваннях.</p></div>
       </div>
     </div>
   </section>
@@ -537,8 +552,8 @@
 
   <section class="subs" id="subtitles">
     <div class="wrap">
-      <h2>Субтитри й підсумок <span class="grad">за хвилину</span></h2>
-      <p class="sublead">Кинь інтерв'ю чи запис дзвінка, і поруч з'являться готові файли. Premiere, DaVinci, CapCut і плеєри підхоплюють субтитри самі.</p>
+      <h2>Субтитри й підсумок <span class="grad">поруч з відео</span></h2>
+      <p class="sublead">Кинь інтерв'ю чи запис дзвінка, і поруч з'являться готові файли: <code class="i">.srt</code> для Premiere, DaVinci, CapCut і плеєрів, за бажанням <code class="i">.txt</code> і підсумок у <code class="i">.md</code>.</p>
       <div class="two">
         <div class="file">
           <div class="fh">📄 <b>Інтерв'ю.srt</b></div>
@@ -572,7 +587,7 @@
 - Олена: кастинг акторів</pre>
         </div>
       </div>
-      <p class="engines">До 2 рядків по 42 символи, до 6 секунд на титр, нові титри на паузах і в кінці речень. Підсумок робить модель Qwen3-4B прямо на Маці з чипом Apple, без інтернету й ключів, або Groq.</p>
+      <p class="engines">До 2 рядків по 42 символи, до 6 секунд на титр, нові титри на паузах і в кінці речень. Підсумок робить модель Qwen3-4B прямо на Маці з чипом Apple, без інтернету й ключів. Якщо обрати Groq, дані для розпізнавання чи підсумку підуть на їхній сервер.</p>
     </div>
   </section>
 
@@ -589,6 +604,18 @@
     </div>
   </section>
 
+  <section class="plans" id="plans">
+    <div class="wrap">
+      <h2>Плани</h2>
+      <p class="sublead">Цього в YT Grab ще немає. Це напрямки на майбутнє, без дат і обіцянок.</p>
+      <div class="grid">
+        <div class="card"><h3>Інтерфейс англійською</h3><p>Щоб застосунком могли користуватися не лише ті, хто читає українською.</p></div>
+        <div class="card"><h3>Вибір відео з плейлиста</h3><p>Позначити потрібні й не качати решту.</p></div>
+        <div class="card"><h3>Субтитри у VTT</h3><p>Ще один формат поруч із SRT, для вебплеєрів.</p></div>
+      </div>
+    </div>
+  </section>
+
   <section class="faq" id="faq">
     <div class="wrap">
       <h2>Питання</h2>
@@ -597,11 +624,11 @@
         <details><summary>Це справді безкоштовно?</summary><p>Так. Без підписок, лімітів, реклами й водяних знаків. Код відкритий під ліцензією MIT.</p></details>
         <details><summary>Щось перестало качати. Що робити?</summary><p>Натисни «Повторити» на картці в Черзі. Якщо помилка схожа на застарілий yt-dlp, там буде «Оновити yt-dlp і повторити». YT Grab і сам оновлює yt-dlp раз на добу, а вручну це робить Налаштування → «Оновити компоненти». Журнал роботи лежить у <code class="i">~/.ytgrab/app.log</code>.</p></details>
         <details><summary>Як оновити сам YT Grab?</summary><p>Раз на добу YT Grab дивиться, чи вийшла нова версія. Коли вийде, у Налаштуваннях з'явиться кнопка «Оновити YT Grab», а на іконці налаштувань крапка. Або просто ще раз виконай команду з Терміналу вгорі сторінки.</p></details>
-        <details><summary>Як скачати рілси з профілю за місяць?</summary><p>Встав посилання на профіль Instagram, наприклад <code class="i">instagram.com/назва_профілю</code>, обери «Рілси» й період і натисни «Скачати». Instagram показує профілі лише після входу, тому в Налаштуваннях має бути обраний браузер у «Cookies з браузера». Беруться до 100 останніх постів.</p></details>
-        <details><summary>Instagram, Facebook чи X просять увійти</summary><p>У Налаштуваннях обери браузер, у якому ти залогінений (Cookies з браузера). Так само качаються відео 18+ і приватні плейлисти.</p></details>
+        <details><summary>Як скачати рілси з профілю за місяць?</summary><p>Встав посилання на профіль Instagram, наприклад <code class="i">instagram.com/назва_профілю</code>, обери «Рілси» й період і натисни «Скачати рілси». Instagram показує профілі лише після входу, тому в Налаштуваннях має бути обраний браузер у «Cookies з браузера». Беруться до 100 останніх постів. Кілька профілів одразу можна вставити в «кілька посилань одразу».</p></details>
+        <details><summary>Instagram, Facebook чи X просять увійти</summary><p>У Налаштуваннях обери браузер, у якому ти залогінений (Cookies з браузера). Так само качаються відео 18+ і приватні плейлисти. Якщо macOS не пускає YT Grab до cookies (так буває з Safari), у Налаштуваннях буде кнопка «Дати доступ».</p></details>
         <details><summary>Які Маки підтримуються?</summary><p>macOS 12 і новіші, Apple Silicon і Intel. Локальний підсумок розмови працює на Маках з чипом Apple, на Intel його робить Groq.</p></details>
         <details><summary>Скільки місця займає?</summary><p>Компоненти близько 300 МБ. Моделі для субтитрів (~2 ГБ) і підсумку (~2,3 ГБ) ставляться окремо й лише якщо вони тобі потрібні.</p></details>
-        <details><summary>Як повністю видалити?</summary><p>Прибери YT Grab з «Програм» і теку <code class="i">~/.ytgrab</code> з налаштуваннями, компонентами й моделями.</p></details>
+        <details><summary>Як повністю видалити?</summary><p>Прибери YT Grab з «Програм» і теку <code class="i">~/.ytgrab</code> з налаштуваннями й компонентами. Якщо ставив субтитри чи підсумок, їхні моделі лежать окремо, у <code class="i">~/.cache/huggingface</code>. Цю теку можуть використовувати й інші програми.</p></details>
         <details><summary>А це законно?</summary><p>YT Grab для особистого користування: архіву власного контенту, референсів, роботи з матеріалами, на які в тебе є права. Поважай авторське право й правила платформ.</p></details>
       </div>
     </div>

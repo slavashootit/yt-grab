@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT Grab: video downloader for Mac</title>
+<meta name="description" content="Free video downloader for Mac with no limits and no ads. YouTube, Instagram, TikTok, Facebook, X, Vimeo and over a thousand other sites. Straight to MP4, playlists, photo posts, subtitles and conversation summaries. The app interface is in Ukrainian.">
+<meta property="og:title" content="YT Grab: video downloader for Mac">
+<meta property="og:description" content="YouTube, Instagram, TikTok and 1000+ other sites. Up to 8K and HDR, straight to MP4, local subtitles. Free.">
+<meta property="og:image" content="https://slavashootit.github.io/yt-grab/home.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/yt-grab/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/yt-grab/en/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff6b4a'/%3E%3Cstop offset='1' stop-color='%23ff6b4a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cpath d='M32 15v24M21 29l11 11 11-11M19 49h26' fill='none' stroke='%231a0d08' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f7f5f2;
+    --surface: #ffffff;
+    --surface-2: #efebe6;
+    --text: #1a1714;
+    --muted: #6b645c;
+    --line: #e4dfd8;
+    --accent: #e5532f;
+    --accent-2: #e5532f;
+    --on-accent: #1a0d08;
+    --accent-soft: rgba(229, 83, 47, 0.12);
+    --ok: #1f8f5c;
+    --err: #d9412b;
+    --shadow: 0 30px 80px -30px rgba(60, 30, 10, 0.32);
+    --radius: 16px;
+    /* The in-page app demo always uses the app's own dark palette */
+    --app-bg: #141312;
+    --app-side: #100f0e;
+    --app-surface: #1d1c1a;
+    --app-surface-2: #262422;
+    --app-surface-3: #302d2a;
+    --app-line: rgba(255, 255, 255, 0.08);
+    --app-text: #f3efe9;
+    --app-muted: #a29b92;
+    --app-faint: #857e75;
+    --app-accent: #ff6b4a;
+    --app-accent-2: #ff6b4a;
+    --app-ok: #7fd49a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121110;
+      --surface: #1b1a18;
+      --surface-2: #23211f;
+      --text: #f3efe9;
+      --muted: #a29b92;
+      --line: #2c2926;
+      --accent: #ff6b4a;
+      --accent-2: #ff6b4a;
+      --accent-soft: rgba(255, 107, 74, 0.14);
+      --shadow: 0 30px 90px -30px rgba(0, 0, 0, 0.85);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  @media (max-width: 640px) { .wrap { padding: 0 16px; } }
+
+  /* Header */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  header .wrap { display: flex; align-items: center; gap: 24px; height: 56px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .logo-mark {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    background: var(--accent);
+    display: grid; place-items: center; color: var(--on-accent);
+  }
+  nav { margin-left: auto; display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
+  nav a { text-decoration: none; }
+  nav a:hover { color: var(--text); }
+  .nav-dl {
+    margin-left: auto; display: none; text-decoration: none; font-size: 14px; font-weight: 600;
+    padding: 7px 14px; border-radius: 9px; color: var(--on-accent); background: var(--accent);
+  }
+  @media (max-width: 760px) { nav { display: none; } .nav-dl { display: inline-block; } }
+  .lang { display: flex; gap: 2px; flex: none; padding: 2px; border: 1px solid var(--line); border-radius: 9px; font-size: 12.5px; font-weight: 600; }
+  .lang a, .lang b { padding: 4px 8px; border-radius: 6px; text-decoration: none; }
+  .lang a { color: var(--muted); }
+  .lang a:hover { color: var(--text); }
+  .lang b { background: var(--surface-2); }
+  @media (max-width: 760px) { header .wrap { gap: 10px; } }
+
+  /* Hero */
+  .hero { padding: 72px 0 36px; text-align: center; position: relative; }
+  .hero::before {
+    content: ""; position: absolute; left: 50%; top: -120px; width: min(1100px, 100%); height: 560px; z-index: -1;
+    transform: translateX(-50%);
+    background: radial-gradient(closest-side at 40% 50%, var(--accent-soft), transparent 70%),
+                radial-gradient(closest-side at 65% 40%, rgba(255, 170, 90, 0.10), transparent 70%);
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+    font-size: 13px; color: var(--muted); background: var(--surface);
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+  h1 {
+    font-size: clamp(38px, 6.6vw, 70px); line-height: 1.03; letter-spacing: -0.035em;
+    margin: 22px auto 16px; max-width: 860px;
+  }
+  .grad { color: var(--accent); }
+  .lead { font-size: 19px; color: var(--muted); max-width: 640px; margin: 0 auto; }
+
+  .cta { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 34px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 14px 26px; border-radius: 12px; font-weight: 600; font-size: 17px;
+    text-decoration: none; color: var(--on-accent); border: 0; cursor: pointer;
+    background: var(--accent);
+    transition: transform .15s ease, filter .15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .btn:focus-visible, .tab:focus-visible, .copy:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .or { font-size: 14px; color: var(--muted); margin-top: 6px; }
+
+  .term {
+    width: min(760px, 100%); text-align: left;
+    background: #101116; color: #e7e8ef; border-radius: 12px; border: 1px solid #262833;
+    font: 13.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+    display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px;
+  }
+  .term .prompt { color: #ffa58f; user-select: none; }
+  .term code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .term code::-webkit-scrollbar { display: none; }
+  .copy {
+    flex: none; border: 1px solid #343748; background: #1c1e28; color: #e7e8ef;
+    border-radius: 8px; padding: 7px 12px; font: 600 13px -apple-system, sans-serif; cursor: pointer;
+    transition: background .15s;
+  }
+  .copy:hover { background: #2a2d3b; }
+  .copy.done { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .term-note { font-size: 13px; color: var(--muted); }
+
+  /* App demo */
+  .demo-section { padding: 30px 0 56px; }
+  .demo-hint { text-align: center; color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .win {
+    max-width: 980px; margin: 0 auto; border-radius: 14px; overflow: hidden; position: relative;
+    background: var(--app-bg); color: var(--app-text); border: 1px solid #2a2724;
+    box-shadow: var(--shadow); font-size: 14px;
+    display: grid; grid-template-columns: 60px 1fr; height: 560px;
+  }
+  .win .side { background: var(--app-side); padding: 14px 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .win .lights { display: flex; gap: 5px; padding: 0 0 18px; }
+  .win .lights i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .win .brand { display: none; }
+  .win .brand .logo-mark { width: 30px; height: 30px; }
+  .win .brand b { display: block; font-size: 14px; }
+  .win .brand small { color: var(--app-muted); font-size: 11px; }
+  .win h5 { display: none; }
+  .win .nav-i {
+    position: relative; display: grid; place-items: center; width: 40px; height: 38px;
+    padding: 0; border-radius: 10px; color: var(--app-muted); font-size: 0;
+    background: none; border: 0; cursor: pointer; font-family: inherit;
+  }
+  .win .nav-i:hover { background: var(--app-surface); }
+  .win .nav-i.on { background: var(--app-surface-2); color: var(--app-text); }
+  .win .nav-i svg { color: inherit; flex: none; width: 18px; height: 18px; }
+  
+  .win .nav-i .n { position: absolute; top: 1px; right: -1px; font-size: 10px; line-height: 16px; min-width: 16px; background: var(--app-accent); color: #1a0d08; border-radius: 999px; padding: 0 4px; font-weight: 700; }
+  .win .nav-i #lib-count { background: var(--app-surface-3); color: var(--app-muted); }
+  .win .status { margin-top: auto; padding: 10px 0 0; font-size: 0; display: flex; justify-content: center; }
+  .win .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--app-ok); }
+  .win .main { padding: 22px 24px 24px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #343846 transparent; }
+  .win .view { display: none; }
+  .win .view.on { display: block; }
+  .win .vh { text-align: center; margin-bottom: 18px; }
+  .win .vh h3 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .win .vh h3 span { color: var(--app-accent); }
+  .win .vh p { margin: 0; color: var(--app-muted); font-size: 13.5px; }
+  .urlbar {
+    display: flex; align-items: center; gap: 8px; margin: 0;
+    background: var(--app-surface); border: 1px solid transparent; border-radius: 12px; padding: 4px 4px 4px 14px;
+  }
+  .urlbar:focus-within { border-color: rgba(255, 255, 255, 0.16); }
+  .urlbar.shake { animation: shake .35s; border-color: #f87171; box-shadow: 0 0 0 4px rgba(248, 113, 113, .15); }
+  @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
+  .urlbar svg { color: var(--app-faint); flex: none; }
+  .urlbar input {
+    flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--app-text);
+    font: 14px -apple-system, BlinkMacSystemFont, sans-serif; padding: 8px 0;
+  }
+  .urlbar input::placeholder { color: var(--app-faint); }
+  .a-chip { background: var(--app-surface-2); border: 0; color: var(--app-text); border-radius: 8px; padding: 7px 11px; font: 600 12.5px -apple-system, sans-serif; cursor: pointer; flex: none; }
+  .a-chip:hover { background: var(--app-surface-3); }
+  .a-btn { background: var(--app-accent); color: #1a0d08; border: 0; border-radius: 9px; padding: 9px 16px; font: 700 13.5px -apple-system, sans-serif; cursor: pointer; flex: none; }
+  .a-btn:disabled { opacity: .6; cursor: default; }
+  .plats { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 6px; }
+  .plat { border: 1px solid transparent; background: var(--app-surface); color: var(--app-muted); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; font-family: inherit; }
+  .plat:hover { color: var(--app-text); }
+  .plat.hit { color: var(--app-text); border-color: var(--app-accent); background: rgba(255, 107, 74, .14); }
+  .more { color: var(--app-faint); font-size: 12px; }
+  .res { margin: 16px 0 0; }
+  .hero-c { position: relative; height: 270px; border-radius: 12px; overflow: hidden; background: #262422 center / cover no-repeat; animation: rise .35s ease; }
+  .hero-c::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(20, 19, 18, .92)); }
+  .hero-c .cap { position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 1; display: flex; align-items: flex-end; gap: 12px; }
+  .hero-c .cap b { display: block; font-size: 17px; line-height: 1.25; }
+  .hero-c .cap span { color: rgba(243, 239, 233, .8); font-size: 12.5px; }
+  .hero-c .cap .dur { margin-left: auto; flex: none; background: rgba(0, 0, 0, .65); color: #fff; padding: 1px 7px; border-radius: 6px; font-weight: 600; font-size: 12px; }
+  .pick { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--app-surface); }
+  .seg button { border: 0; background: none; color: var(--app-muted); font: 600 12.5px -apple-system, sans-serif; padding: 7px 11px; border-radius: 8px; cursor: pointer; }
+  .seg button:hover { color: var(--app-text); }
+  .seg button.on { background: var(--app-surface-3); color: var(--app-text); }
+  .psize { color: var(--app-muted); font-size: 12.5px; }
+  .pick .go { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; }
+  .vcard { display: flex; gap: 14px; background: var(--app-surface); border: 1px solid var(--app-line); border-radius: 12px; padding: 12px; animation: rise .3s ease; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .thumb { width: 168px; aspect-ratio: 16/9; border-radius: 8px; flex: none; position: relative; display: grid; place-items: center; overflow: hidden; background: #1a1d23 center / cover no-repeat; }
+  .thumb.vert { width: 84px; aspect-ratio: 9/16; }
+  .thumb .dur { position: absolute; right: 5px; bottom: 5px; background: rgba(0,0,0,.7); font-size: 11px; padding: 1px 5px; border-radius: 4px; }
+  .thumb .play { width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.35); display: grid; place-items: center; backdrop-filter: blur(4px); }
+  .vinfo { min-width: 0; flex: 1; }
+  .vinfo .pl { font-size: 11.5px; color: var(--app-muted); display: flex; align-items: center; gap: 6px; }
+  .vinfo .pl i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .vinfo b { display: block; margin: 4px 0 2px; font-size: 15px; line-height: 1.3; }
+  .vinfo span { color: var(--app-muted); font-size: 12.5px; }
+  .qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 12px; animation: rise .35s ease; }
+  .q {
+    background: var(--app-surface); border: 1px solid var(--app-line); border-radius: 10px; padding: 10px 12px; text-align: left;
+    color: var(--app-text); cursor: pointer; font-family: inherit; transition: border-color .15s, background .15s;
+  }
+  .q:hover { border-color: var(--app-accent); background: #2a2522; }
+  .q b { display: block; font-size: 14px; }
+  .q span { color: var(--app-muted); font-size: 11.5px; }
+  .q.best { border-color: var(--app-accent); background: rgba(255, 107, 74, .09); }
+  .opts { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--app-muted); font-size: 12.5px; }
+  .tick { width: 15px; height: 15px; border-radius: 4px; background: var(--app-accent); display: grid; place-items: center; }
+  .job { display: flex; gap: 12px; align-items: center; background: var(--app-surface); border: 0; border-radius: 12px; padding: 12px; margin-bottom: 10px; animation: rise .3s ease; }
+  .job .thumb { width: 96px; }
+  .job .thumb.vert { width: 44px; }
+  .job .jb { flex: 1; min-width: 0; }
+  .job .jt { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .job .js { color: var(--app-muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .job .js.ok { color: var(--app-ok); }
+  .bar { height: 5px; background: var(--app-surface-2); border-radius: 99px; margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--app-accent); border-radius: 99px; transition: width .2s linear; }
+  .job.done .bar i { background: var(--app-ok); }
+  .job .acts { display: flex; gap: 6px; flex: none; }
+  .empty-q { text-align: center; color: var(--app-faint); padding: 70px 0; font-size: 13.5px; }
+  .lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .lib .it { background: var(--app-surface); border: 0; border-radius: 10px; overflow: hidden; animation: rise .3s ease; }
+  .lib .it .thumb { width: 100%; border-radius: 0; }
+  .lib .it div.t { padding: 8px 10px; font-size: 12.5px; }
+  .lib .it div.t span { display: block; color: var(--app-muted); font-size: 11px; margin-top: 2px; }
+  .tool-view { max-width: 560px; margin: 0 auto; }
+  .drop { border: 1.5px dashed rgba(255, 255, 255, .16); border-radius: 12px; padding: 34px 16px; text-align: center; color: var(--app-muted); font-size: 13.5px; }
+  .drop b { color: var(--app-text); display: block; margin-bottom: 4px; font-size: 14.5px; }
+  .preset { display: block; background: var(--app-surface-2); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 13px; color: var(--app-muted); }
+  .preset b { color: var(--app-text); margin-right: 6px; }
+  .preset.on { border-color: var(--app-accent); background: rgba(255, 107, 74, .09); }
+  .toast {
+    position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 20px);
+    background: #f2f3f7; color: #15171c; padding: 9px 16px; border-radius: 10px; font-weight: 600;
+    font-size: 13.5px; opacity: 0; transition: all .25s ease; pointer-events: none; white-space: nowrap; z-index: 5;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 760px) {
+    .win { grid-template-columns: 1fr; height: auto; min-height: 540px; }
+    .win .side { display: none; }
+    .win .main { padding: 22px 14px 18px; }
+    .win .vh h3 { font-size: 24px; }
+    .hero-c { height: 190px; }
+    .pick .go { margin-left: 0; }
+    .urlbar { flex-wrap: wrap; padding: 8px; }
+    .urlbar > svg { display: none; }
+    .urlbar input { flex-basis: 100%; padding: 4px 4px 8px; }
+    .urlbar .a-chip { margin-left: auto; }
+    .thumb { width: 110px; }
+    .thumb.vert { width: 62px; }
+  }
+
+  /* Platforms strip */
+  .strip { padding: 18px 0 8px; text-align: center; }
+  .strip p { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; }
+  .logos span {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--line); font-weight: 600; font-size: 14px;
+  }
+  .logos span i { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* Sections */
+  section h2 { font-size: clamp(28px, 4vw, 42px); letter-spacing: -0.025em; margin: 0 0 10px; text-align: center; }
+  section .sublead { text-align: center; color: var(--muted); margin: 0 auto 36px; max-width: 580px; }
+  .features { padding: 70px 0 50px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; transition: transform .15s ease, border-color .15s ease;
+  }
+  .card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .card .emoji { font-size: 24px; }
+  .card h3 { margin: 10px 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  /* Screenshots */
+  .shots { padding: 50px 0; }
+  .tabs { display: flex; justify-content: center; gap: 6px; margin: 0 auto 22px; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px;
+    padding: 8px 16px; font: 600 14px -apple-system, sans-serif; cursor: pointer;
+  }
+  .tab.on { color: var(--on-accent); border-color: transparent; background: var(--accent); }
+  .frame { max-width: 980px; margin: 0 auto; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #131519; }
+  .frame img { width: 100%; height: auto; aspect-ratio: 16/10; }
+  .shot-cap { text-align: center; color: var(--muted); font-size: 14.5px; margin: 16px auto 0; max-width: 620px; min-height: 2.6em; }
+
+  /* Subtitles output */
+  .subs { padding: 50px 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 900px; margin: 0 auto; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  .file { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .file .fh { padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .file .fh b { color: var(--text); font-weight: 600; }
+  .file pre { margin: 0; padding: 16px; font: 13px/1.6 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .file pre .c { color: var(--muted); }
+  .file pre .h { color: var(--accent); font-weight: 700; }
+  .engines { text-align: center; color: var(--muted); font-size: 14px; margin: 20px auto 0; max-width: 680px; }
+
+  /* Install */
+  .install { padding: 60px 0; }
+  .steps { display: grid; gap: 14px; width: min(760px, 100%); margin: 0 auto; counter-reset: s; }
+  .step { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .step::before {
+    counter-increment: s; content: counter(s);
+    flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); font-weight: 700;
+  }
+  .step h3 { margin: 2px 0 4px; font-size: 16px; }
+  .step p { margin: 0; color: var(--muted); font-size: 14.5px; }
+  code.i { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 2px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+
+  .plans { padding: 20px 0 50px; }
+
+  /* FAQ */
+  .faq { padding: 30px 0 70px; }
+  .faq-list { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 10px; }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 20px; }
+  summary { cursor: pointer; padding: 16px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 20px; line-height: 1; }
+  details[open] summary::after { content: "−"; }
+  details p { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+
+  .final { padding: 20px 0 80px; text-align: center; }
+  .final .box {
+    max-width: 900px; margin: 0 auto; padding: 48px 20px; border-radius: 24px; border: 1px solid var(--line);
+    background: radial-gradient(closest-side at 30% 0%, var(--accent-soft), transparent), var(--surface);
+  }
+  .final h2 { margin-bottom: 8px; }
+  .final p { color: var(--muted); margin: 0 0 24px; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 36px; color: var(--muted); font-size: 13.5px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+  footer .thanks { margin-top: 14px; line-height: 1.8; }
+  footer .thanks a { text-decoration: none; border-bottom: 1px solid var(--line); }
+  footer .thanks a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#">
+      <span class="logo-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>
+      YT Grab
+    </a>
+    <nav>
+      <a href="#demo">Demo</a>
+      <a href="#features">Features</a>
+      <a href="#screens">Screenshots</a>
+      <a href="#subtitles">Subtitles</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/slavashootit/yt-grab">GitHub</a>
+    </nav>
+    <a class="nav-dl" href="https://github.com/slavashootit/yt-grab/releases/latest/download/YT-Grab.dmg">Download</a>
+    <div class="lang"><a href="../" hreflang="uk" lang="uk" aria-label="Українська версія">UA</a><b aria-current="true">EN</b></div>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <span class="badge"><span class="dot"></span><span id="version">Free · macOS 12+</span></span>
+      <h1>Download video from anywhere. <span class="grad">No limits, no ads.</span></h1>
+      <p class="lead">YouTube, Instagram, TikTok, Threads, X, Vimeo and over a thousand other sites. Up to 8K and HDR, straight to MP4, playlists, whole channels and clips by timecode. Plus subtitles and conversation summaries right on your Mac. The app interface is currently in Ukrainian only.</p>
+
+      <div class="cta">
+        <a class="btn" href="https://github.com/slavashootit/yt-grab/releases/latest/download/YT-Grab.dmg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download for Mac
+        </a>
+        <span class="meta" id="dl-meta">Apple Silicon and Intel · .dmg</span>
+        <span class="or">or with one Terminal command, without macOS warnings</span>
+        <div class="term">
+          <span class="prompt">$</span>
+          <code id="cmd">curl -fsSL https://raw.githubusercontent.com/slavashootit/yt-grab/main/install.sh | bash</code>
+          <button class="copy" data-copy="cmd">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-section" id="demo">
+    <div class="wrap">
+      <p class="demo-hint">Try it here: press “Paste” or click a platform, then “Fetch”, pick a quality and “Download”. The demo is translated; the app itself is in Ukrainian.</p>
+      <div class="win" id="win">
+        <aside class="side">
+          <div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+          <div class="brand">
+            <span class="logo-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>
+            <div><b>YT Grab</b><small>no limits</small></div>
+          </div>
+          <h5>MEDIA</h5>
+          <button class="nav-i on" data-view="home" title="Download" aria-label="Download"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Download</button>
+          <button class="nav-i" data-view="queue" title="Queue" aria-label="Queue"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7M17 14v7M14 18l3 3 3-3"/></svg>Queue<span class="n" id="q-count" hidden>0</span></button>
+          <button class="nav-i" data-view="lib" title="Downloaded" aria-label="Downloaded"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Downloaded<span class="n" id="lib-count">3</span></button>
+          <h5 style="margin-top:14px">TOOLS</h5>
+          <button class="nav-i" data-view="conv" title="Converter" aria-label="Converter"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>Converter</button>
+          <button class="nav-i" data-view="subs" title="Subtitles" aria-label="Subtitles"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h4M13 11h4M7 15h10"/></svg>Subtitles</button>
+          <div class="status"><i></i>All set</div>
+        </aside>
+        <div class="main" id="app-main">
+          <div class="view on" data-v="home">
+            <form class="urlbar" id="urlbar">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+              <input id="url" placeholder="Paste a link to a video, playlist, channel or post" autocomplete="off" spellcheck="false">
+              <button class="a-chip" type="button" id="paste">Paste</button>
+              <button class="a-btn" type="submit" id="get">Fetch</button>
+            </form>
+            <div class="plats" id="plats"></div>
+            <div class="more">and over a thousand more · many links at once · links from .txt</div>
+            <div class="res" id="res"></div>
+          </div>
+          <div class="view" data-v="queue">
+            <div class="vh"><h3>Queue</h3><p>Downloads, conversion and subtitles</p></div>
+            <div id="jobs"><div class="empty-q">Nothing yet. Paste a link on the home screen.</div></div>
+            <div style="text-align:center;margin-top:14px"><button class="a-chip" id="back-home">← Another link</button></div>
+          </div>
+          <div class="view" data-v="lib">
+            <div class="vh"><h3>Downloaded</h3><p>~/Downloads/YouTube · a folder for each platform and channel</p></div>
+            <div class="lib" id="lib"></div>
+          </div>
+          <div class="view" data-v="conv">
+            <div class="vh"><h3>Converter</h3><p>Any video into an MP4 that opens everywhere</p></div>
+            <div class="tool-view">
+              <div class="drop"><b>Drop video here</b>several files or a whole folder from Finder</div>
+              <label class="preset on"><b>H.264</b>Opens everywhere: editors, phones, messengers.</label>
+              <label class="preset"><b>HEVC (H.265)</b>Keeps 8K and HDR, smaller file.</label>
+              <label class="preset"><b>Quick remux</b>No re-encoding, takes seconds.</label>
+            </div>
+          </div>
+          <div class="view" data-v="subs">
+            <div class="vh"><h3>Subtitles</h3><p>Video → SRT and a summary, local and free</p></div>
+            <div class="tool-view">
+              <div class="drop"><b>Drop video or audio here</b>Ukrainian, English and dozens of other languages</div>
+              <label class="preset on"><b>NVIDIA Parakeet</b>Local on your Mac, fast.</label>
+              <label class="preset"><b>Whisper</b>Local, for any Mac.</label>
+              <label class="preset"><b>Groq</b>In the cloud with a free key.</label>
+            </div>
+          </div>
+        </div>
+        <div class="toast" id="toast"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="strip">
+    <div class="wrap">
+      <p>Works with</p>
+      <div class="logos">
+        <span><i style="background:#ff0033"></i>YouTube</span>
+        <span><i style="background:linear-gradient(135deg,#feda75,#d62976,#4f5bd5)"></i>Instagram</span>
+        <span><i style="background:linear-gradient(135deg,#25f4ee,#fe2c55)"></i>TikTok</span>
+        <span><i style="background:#1877f2"></i>Facebook</span>
+        <span><i style="background:#888"></i>X</span>
+        <span><i style="background:#444"></i>Threads</span>
+        <span><i style="background:#1ab7ea"></i>Vimeo</span>
+        <span><i style="background:#9146ff"></i>Twitch</span>
+        <span><i style="background:#ff5500"></i>SoundCloud</span>
+        <span><i style="background:#ff4500"></i>Reddit</span>
+        <span><i style="background:#e60023"></i>Pinterest</span>
+        <span><i style="background:#0a66c2"></i>LinkedIn</span>
+        <span>1000+ sites</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="wrap">
+      <h2>What it does</h2>
+      <p class="sublead">One app instead of downloader websites full of ads, limits and watermarks.</p>
+      <div class="grid">
+        <div class="card"><div class="emoji">🎬</div><h3>Best quality</h3><p>Up to 8K and HDR. Pick any quality, or take audio only as MP3 320 kbps.</p></div>
+        <div class="card"><div class="emoji">⚡️</div><h3>Straight to MP4</h3><p>H.264, or HEVC for 4K/8K and HDR. Video already in H.264/HEVC is just repackaged without loss. H.264 conversions run three at a time, and interrupted ones finish by themselves after a restart.</p></div>
+        <div class="card"><div class="emoji">✂️</div><h3>Clips by timecode</h3><p>“From 12:30 to 14:05” downloads only that part, cut precisely. No need to pull two hours for one minute.</p></div>
+        <div class="card"><div class="emoji">📎</div><h3>Link from the clipboard</h3><p>Copy a link, switch back to YT Grab and the preview is already there. Quality is remembered per site.</p></div>
+        <div class="card"><div class="emoji">🔁</div><h3>A queue that survives</h3><p>It persists across restarts, offers Retry on errors, tells you in words what is happening and how long conversion has left. If the window is in the background, macOS notifies you when it is done.</p></div>
+        <div class="card"><div class="emoji">📚</div><h3>Playlists and channels</h3><p>Everything, or only a period: 7 days, 30 days, 3 months or custom dates. Running it again downloads only the new videos.</p></div>
+        <div class="card"><div class="emoji">📅</div><h3>Instagram profile by date</h3><p>Paste a profile, choose reels or all posts and a period. YT Grab downloads up to 100 latest posts from that time and skips pinned ones. Requires your browser cookies to sign in.</p></div>
+        <div class="card"><div class="emoji">🖼</div><h3>Photo posts</h3><p>Instagram carousels, TikTok slideshows with their music, and Threads photo posts.</p></div>
+        <div class="card"><div class="emoji">📋</div><h3>Many links at once</h3><p>Mix YouTube, Instagram and TikTok: paste a list or drop a <code class="i">.txt</code>. Several Instagram profiles work too. Duplicates and photo posts are handled for you.</p></div>
+        <div class="card"><div class="emoji">🔄</div><h3>MP4 converter</h3><p>Drop files or a whole folder from Finder. H.264 for any software, HEVC for 4K and HDR.</p></div>
+        <div class="card"><div class="emoji">💬</div><h3>Subtitles from video</h3><p>Video → SRT locally with NVIDIA Parakeet or Whisper, or through Groq. Dozens of languages.</p></div>
+        <div class="card"><div class="emoji">📝</div><h3>Conversation summary</h3><p>Main points, key moments with timecodes and agreements in <code class="i">.md</code>. Locally on a Mac with an Apple chip, or through Groq.</p></div>
+        <div class="card"><div class="emoji">🗂</div><h3>Everything downloaded</h3><p>Your files with thumbnails and search by name. Easy to send them on to the converter or subtitles.</p></div>
+        <div class="card"><div class="emoji">🖱</div><h3>Drag and drop</h3><p>A link from your browser, a <code class="i">.txt</code> list, or files and folders from Finder into the converter and subtitles.</p></div>
+        <div class="card"><div class="emoji">🔑</div><h3>Sign-in via your browser</h3><p>For 18+ videos, private playlists and sites that ask you to log in, YT Grab uses cookies from the browser you choose.</p></div>
+        <div class="card"><div class="emoji">♻️</div><h3>Updates</h3><p>yt-dlp is checked daily and updated when the queue is idle. A new YT Grab version installs from a button in Settings.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shots" id="screens">
+    <div class="wrap">
+      <h2>What it looks like</h2>
+      <p class="sublead">A clean interface, currently in Ukrainian only, so the screenshots are in Ukrainian.</p>
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-shot="0">Home</button>
+        <button class="tab" data-shot="1">Queue</button>
+        <button class="tab" data-shot="2">Downloaded</button>
+        <button class="tab" data-shot="3">Converter</button>
+        <button class="tab" data-shot="4">Subtitles</button>
+      </div>
+      <div class="frame"><img id="shot" src="../home.png" width="1280" height="800" alt="YT Grab: home screen"></div>
+      <p class="shot-cap" id="shot-cap"></p>
+    </div>
+  </section>
+
+  <section class="subs" id="subtitles">
+    <div class="wrap">
+      <h2>Subtitles and a summary <span class="grad">next to your video</span></h2>
+      <p class="sublead">Drop in an interview or a call recording and ready files appear beside it: <code class="i">.srt</code> for Premiere, DaVinci, CapCut and players, plus an optional <code class="i">.txt</code> and a <code class="i">.md</code> summary.</p>
+      <div class="two">
+        <div class="file">
+          <div class="fh">📄 <b>Interview.srt</b></div>
+<pre><span class="c">1
+00:00:00,000 --> 00:00:04,400</span>
+Hi, today we're discussing
+the commercial shoot.
+
+<span class="c">2
+00:00:04,800 --> 00:00:09,200</span>
+We shoot on Saturday at ten
+in the morning, at the studio.
+
+<span class="c">3
+00:00:09,600 --> 00:00:14,000</span>
+The lighting rental budget is
+twenty thousand hryvnias.</pre>
+        </div>
+        <div class="file">
+          <div class="fh">📝 <b>Interview summary.md</b></div>
+<pre><span class="h">## In short</span>
+The team is planning a commercial
+shoot on Saturday.
+
+<span class="h">## Key moments</span>
+- [0:04] date and location
+- [0:09] lighting budget
+
+<span class="h">## Agreements</span>
+- Slava: script by Thursday
+- Olena: casting</pre>
+        </div>
+      </div>
+      <p class="engines">Up to 2 lines of 42 characters, up to 6 seconds per cue, new cues at pauses and sentence ends. The summary is written by the Qwen3-4B model right on a Mac with an Apple chip, with no internet or keys. If you choose Groq, the data for transcription or summary is sent to their server.</p>
+    </div>
+  </section>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Installation</h2>
+      <p class="sublead">The easiest way is the Terminal command at the top of the page. The app lands in Applications and opens by itself. Or do it manually:</p>
+      <div class="steps">
+        <div class="step"><div><h3>Download and drag</h3><p>Open <code class="i">YT-Grab.dmg</code> and drag YT Grab into Applications.</p></div></div>
+        <div class="step"><div><h3>Allow the first launch</h3><p>YT Grab is free and not signed with a paid Apple certificate, so macOS will warn you. Click Done, open System Settings → Privacy & Security and click <b>Open Anyway</b>. Only once.</p></div></div>
+        <div class="step"><div><h3>Give it a minute</h3><p>On first launch YT Grab downloads Python, yt-dlp, ffmpeg and deno by itself (about 300 MB, once). No Homebrew or other software needed.</p></div></div>
+        <div class="step"><div><h3>Paste a link</h3><p>Files go to <code class="i">~/Downloads/YouTube/</code>, with a folder for each platform and channel. You can change the folder in Settings.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="plans" id="plans">
+    <div class="wrap">
+      <h2>Plans</h2>
+      <p class="sublead">YT Grab does not do these yet. They are directions for the future, with no dates and no promises.</p>
+      <div class="grid">
+        <div class="card"><h3>English interface</h3><p>So the app is usable by people who don't read Ukrainian.</p></div>
+        <div class="card"><h3>Picking videos from a playlist</h3><p>Tick the ones you want and skip the rest.</p></div>
+        <div class="card"><h3>VTT subtitles</h3><p>One more format next to SRT, for web players.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <p class="sublead">Short answers to the usual questions.</p>
+      <div class="faq-list">
+        <details><summary>Is it really free?</summary><p>Yes. No subscriptions, limits, ads or watermarks. The code is open under the MIT license.</p></details>
+        <details><summary>Something stopped downloading. What now?</summary><p>Press «Повторити» (Retry) on the card in the Queue. If the error looks like an outdated yt-dlp, you will see «Оновити yt-dlp і повторити» (Update yt-dlp and retry). YT Grab also updates yt-dlp daily, and you can do it by hand in Settings → «Оновити компоненти» (Update components). The log is at <code class="i">~/.ytgrab/app.log</code>.</p></details>
+        <details><summary>How do I update YT Grab itself?</summary><p>Once a day YT Grab checks for a new version. When there is one, Settings shows an «Оновити YT Grab» (Update YT Grab) button and the settings icon gets a dot. Or just run the Terminal command at the top of the page again.</p></details>
+        <details><summary>How do I get a month of reels from a profile?</summary><p>Paste an Instagram profile link such as <code class="i">instagram.com/profile_name</code>, choose «Рілси» (Reels) and a period, then press «Скачати рілси» (Download reels). Instagram shows profiles only after login, so pick a browser under «Cookies з браузера» (Cookies from browser) in Settings. Up to 100 latest posts are taken. For several profiles, use «кілька посилань одразу» (many links at once).</p></details>
+        <details><summary>Instagram, Facebook or X ask me to log in</summary><p>In Settings, choose a browser where you are signed in (Cookies from browser). The same works for 18+ videos and private playlists. If macOS blocks access to the cookies (this happens with Safari), Settings shows a «Дати доступ» (Grant access) button.</p></details>
+        <details><summary>Which Macs are supported?</summary><p>macOS 12 and later, Apple Silicon and Intel. The local summary works on Macs with an Apple chip; on Intel, Groq does it.</p></details>
+        <details><summary>How much space does it take?</summary><p>Components are about 300 MB. The subtitle (~2 GB) and summary (~2.3 GB) models are installed separately, only if you need them.</p></details>
+        <details><summary>How do I remove it completely?</summary><p>Delete YT Grab from Applications and the <code class="i">~/.ytgrab</code> folder with settings and components. If you installed subtitles or summaries, their models are kept separately in <code class="i">~/.cache/huggingface</code>. Other programs may use that folder too.</p></details>
+        <details><summary>Is this legal?</summary><p>YT Grab is for personal use: archiving your own content, references, and work with material you have rights to. Respect copyright and platform rules.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <div class="box">
+        <h2>Ready to download?</h2>
+        <p>Free, for macOS 12+, Apple Silicon and Intel. Interface in Ukrainian.</p>
+        <a class="btn" href="https://github.com/slavashootit/yt-grab/releases/latest/download/YT-Grab.dmg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Download YT Grab
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <span>YT Grab · open source · MIT</span>
+      <span><a href="https://github.com/slavashootit/yt-grab">GitHub</a> · <a href="https://github.com/slavashootit/yt-grab/releases">All releases</a></span>
+    </div>
+    <div class="thanks">
+      Built on open source projects:
+      <a href="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> ·
+      <a href="https://github.com/mikf/gallery-dl">gallery-dl</a> ·
+      <a href="https://ffmpeg.org">FFmpeg</a> ·
+      <a href="https://github.com/astral-sh/uv">uv</a> ·
+      <a href="https://deno.com">Deno</a> ·
+      <a href="https://github.com/senstella/parakeet-mlx">parakeet-mlx</a> ·
+      <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a> ·
+      <a href="https://github.com/ml-explore/mlx-lm">MLX LM</a> ·
+      <a href="https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507">Qwen3</a> ·
+      <a href="https://groq.com">Groq</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Copy buttons
+  document.querySelectorAll(".copy").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const el = document.getElementById(btn.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(el.textContent);
+      } catch (e) {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.execCommand("copy");
+      }
+      btn.textContent = "Copied ✓";
+      btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1800);
+    });
+  });
+
+  // Latest version and size from GitHub
+  fetch("https://api.github.com/repos/slavashootit/yt-grab/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (!rel) return;
+      document.getElementById("version").textContent = `Version ${rel.tag_name.replace(/^v/, "")} · free · macOS 12+`;
+      const dmg = (rel.assets || []).find(a => a.name === "YT-Grab.dmg");
+      if (dmg) {
+        const mb = (dmg.size / 1048576).toFixed(1);
+        document.getElementById("dl-meta").textContent = `Apple Silicon and Intel · .dmg · ${mb} MB`;
+      }
+    })
+    .catch(() => {});
+
+  // Screenshot tabs
+  const shots = [
+    ["../home.png", "Home: copy a link and YT Grab shows the preview. One switch for quality, the queue with progress alongside."],
+    ["../queue.png", "Queue: progress as a frame around the thumbnail, status in words, Retry on errors. It survives restarts."],
+    ["../library.png", "Downloaded: all files with thumbnails and search, a folder for each platform and channel."],
+    ["../converter.png", "Converter: H.264 for any software, HEVC for 4K/8K and HDR, or a quick lossless remux."],
+    ["../subtitles.png", "Subtitles: Video → SRT locally with Parakeet or Whisper, plus a conversation summary in .md."],
+  ];
+  const shotImg = document.getElementById("shot");
+  const shotCap = document.getElementById("shot-cap");
+  shots.forEach(([src]) => { const i = new Image(); i.src = src; });
+  function showShot(n) {
+    shotImg.src = shots[n][0];
+    shotImg.alt = "YT Grab: " + document.querySelector(`.tab[data-shot="${n}"]`).textContent;
+    shotCap.textContent = shots[n][1];
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", +t.dataset.shot === n));
+  }
+  document.getElementById("tabs").addEventListener("click", e => {
+    const t = e.target.closest(".tab");
+    if (t) showShot(+t.dataset.shot);
+  });
+  showShot(0);
+
+  // ---------- Interactive app demo ----------
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const platforms = [
+    { id: "youtube", name: "YouTube", color: "#ff0033", re: /(youtube\.com|youtu\.be)/i },
+    { id: "instagram", name: "Instagram", color: "#d62976", re: /instagram\.com/i },
+    { id: "tiktok", name: "TikTok", color: "#fe2c55", re: /tiktok\.com/i },
+    { id: "facebook", name: "Facebook", color: "#1877f2", re: /(facebook\.com|fb\.watch)/i },
+    { id: "x", name: "X", color: "#8a8f99", re: /(x\.com|twitter\.com)/i },
+    { id: "threads", name: "Threads", color: "#8a8f99", re: /threads\.(net|com)/i },
+    { id: "vimeo", name: "Vimeo", color: "#1ab7ea", re: /vimeo\.com/i },
+    { id: "reddit", name: "Reddit", color: "#ff4500", re: /reddit\.com/i },
+    { id: "pinterest", name: "Pinterest", color: "#e60023", re: /(pinterest\.|pin\.it)/i },
+    { id: "linkedin", name: "LinkedIn", color: "#0a66c2", re: /linkedin\.com/i },
+    { id: "twitch", name: "Twitch", color: "#9146ff", re: /twitch\.tv/i },
+    { id: "soundcloud", name: "SoundCloud", color: "#ff5500", re: /soundcloud\.com/i },
+  ];
+
+  // Sample links for the "Paste" button and platform chips (fictional content)
+  const samples = {
+    youtube: "https://www.youtube.com/watch?v=k7Xq2mPLr9A",
+    instagram: "https://www.instagram.com/p/C9mQx4LtR2e/",
+    tiktok: "https://www.tiktok.com/@motion.daily/video/7391842265019",
+    facebook: "https://www.facebook.com/watch/?v=1029384756",
+    x: "https://x.com/filmlab/status/1830012345678",
+    threads: "https://www.threads.net/@studio.light/post/C8aB3xY",
+    vimeo: "https://vimeo.com/912345678",
+    reddit: "https://www.reddit.com/r/videography/comments/1abc2d/",
+    pinterest: "https://www.pinterest.com/pin/1234567890/",
+    linkedin: "https://www.linkedin.com/posts/filmlab_activity-71234",
+    twitch: "https://www.twitch.tv/videos/2198765432",
+    soundcloud: "https://soundcloud.com/lofi-room/night-drive",
+  };
+  const pasteCycle = [
+    "https://www.youtube.com/watch?v=k7Xq2mPLr9A",
+    "https://www.instagram.com/reel/C8xYz2LmQp1/",
+    "https://www.tiktok.com/@motion.daily/photo/7402213378541",
+    "https://www.youtube.com/playlist?list=PLx9cGrade0Basics",
+    "https://www.instagram.com/p/C9mQx4LtR2e/",
+    "https://vimeo.com/912345678",
+  ];
+  let pasteIdx = 0;
+
+  function detect(url) {
+    const p = platforms.find(p => p.re.test(url)) || { id: "other", name: "Site", color: "#ff6b4a" };
+    let kind = "video";
+    if (p.id === "soundcloud") kind = "audio";
+    else if (/[?&]list=|\/playlist|\/@[^/]+\/?$|\/channel\//i.test(url) && p.id === "youtube") kind = "playlist";
+    else if ((p.id === "instagram" && /\/p\//.test(url)) || (p.id === "tiktok" && /\/photo\//.test(url)) || p.id === "pinterest") kind = "photos";
+    const vertical = /\/reel|\/shorts\/|tiktok/i.test(url);
+    return { p, kind, vertical };
+  }
+
+  function describe({ p, kind, vertical }) {
+    const host = p.id === "other" ? "" : p.name;
+    if (kind === "playlist") return { title: "Editing in DaVinci Resolve: full course", by: "Film Lab", meta: "Playlist · 24 videos", dur: "24 videos", max: 2160, img: "interview.jpg" };
+    if (kind === "photos") {
+      const n = p.id === "tiktok" ? 8 : 6;
+      return { title: p.id === "tiktok" ? "Slideshow: 8 backstage shots" : "Carousel: autumn lookbook", by: p.id === "tiktok" ? "@motion.daily" : "@studio.light", meta: `Photo post · ${n} photos${p.id === "tiktok" ? " + music" : ""}`, dur: `${n} photos`, n, img: p.id === "tiktok" ? "tiktok-neon.jpg" : "autumn.jpg" };
+    }
+    if (kind === "audio") return { title: "Night Drive (lo-fi mix)", by: "lofi room", meta: "Audio · 3:42", dur: "3:42", img: "city-night.jpg" };
+    if (vertical) return { title: p.id === "tiktok" ? "Transitions without editing: 3 tricks" : "Reel: one-lamp lighting", by: p.id === "tiktok" ? "@motion.daily" : "@studio.light", meta: `${host || "Video"} · 1080×1920`, dur: "0:28", max: 1080, img: p.id === "tiktok" ? "tiktok-neon.jpg" : "reel-lamp.jpg" };
+    if (p.id === "youtube") return { title: "Colour grading in DaVinci in 10 minutes", by: "Film Lab", meta: "YouTube · 8K HDR available", dur: "10:24", max: 4320, hdr: true, img: "mountains.jpg" };
+    return { title: host ? `Video from ${host}` : "Video from a site", by: host || new URL(currentUrl).host, meta: `${host || "One of 1000+ sites"} · up to 1080p`, dur: "2:15", max: 1080, img: p.id === "vimeo" ? "interview.jpg" : "sunset-sea.jpg" };
+  }
+
+  const qualities = [
+    [4320, "8K", "HDR · HEVC"], [2160, "4K", "HEVC"], [1440, "2K", "H.264"], [1080, "1080p", "H.264"], [720, "720p", "H.264"],
+  ];
+
+  let currentUrl = "", current = null;
+  const res = $("res"), urlInput = $("url"), urlbar = $("urlbar");
+
+  function thumbHTML(c, info, vert) {
+    const g = `background-image:url(../thumbs/${info.d.img})`;
+    const icon = info.kind === "photos"
+      ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>`
+      : `<svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>`;
+    return `<div class="thumb ${vert ? "vert" : ""}" style="${g}"><span class="play">${icon}</span><span class="dur">${esc(info.d.dur)}</span></div>`;
+  }
+
+  function renderPlats(hit) {
+    $("plats").innerHTML = platforms.map(p => `<button class="plat ${hit === p.id ? "hit" : ""}" data-p="${p.id}">${p.name}</button>`).join("");
+  }
+
+  function fetchInfo(e) {
+    if (e) e.preventDefault();
+    const raw = urlInput.value.trim();
+    let ok = false;
+    try { const u = new URL(raw); ok = /^https?:$/.test(u.protocol) && u.hostname.includes("."); } catch (_) {}
+    if (!ok) {
+      urlbar.classList.remove("shake"); void urlbar.offsetWidth; urlbar.classList.add("shake");
+      toast(raw ? "That doesn't look like a link" : "Paste a link first");
+      return;
+    }
+    currentUrl = raw;
+    const info = detect(raw);
+    info.d = describe(info);
+    info.d.img = info.d.img || "sunset-sea.jpg";
+    current = info;
+    renderPlats(info.p.id);
+    const btn = $("get");
+    btn.disabled = true; btn.textContent = "Searching…";
+    res.innerHTML = "";
+    setTimeout(() => {
+      btn.disabled = false; btn.textContent = "Fetch";
+      renderResult(info);
+    }, 650);
+  }
+
+  let demoChoice = null;
+  function renderResult(info) {
+    const d = info.d;
+    let opts;
+    if (info.kind === "photos") opts = [["photos", `All photos · ${d.n}`]];
+    else if (info.kind === "audio") opts = [["mp3", "MP3 320 kbps"]];
+    else {
+      const max = d.max || 1080;
+      opts = qualities.filter(([h]) => h <= max).map(([h, l]) => [String(h), info.kind === "playlist" ? "Up to " + l : l]);
+      if (info.kind === "playlist") opts.unshift(["best", "Best"]);
+      opts.push(["mp3", "Audio"]);
+    }
+    demoChoice = opts[0][0];
+    const go = info.kind === "playlist" ? "Download all" : info.kind === "photos" ? "Download photos" : "Download";
+    const opt = info.kind === "video" || info.kind === "playlist"
+      ? `<div class="opts"><span class="tick"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#1a0d08" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>Straight to MP4${info.kind === "playlist" ? " · running it again gets only new ones" : " · or “Clip only” by timecode"}</div>` : "";
+    res.innerHTML = `
+      <div class="hero-c" style="background-image:url(../thumbs/${d.img})">
+        <div class="cap"><div><b>${esc(d.title)}</b><span>${esc(info.p.id === "other" ? "" : info.p.name + " · ")}${esc(d.by)}</span></div><span class="dur">${esc(d.dur)}</span></div>
+      </div>
+      <div class="pick">
+        <div class="seg" role="radiogroup" aria-label="Quality">${opts.map(([q, l], i) => `<button type="button" role="radio" aria-checked="${i === 0}" data-c="${q}" class="${i === 0 ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
+        <span class="psize">${esc(d.meta)}</span>
+        <button class="a-btn go" type="button" data-go><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${go}</button>
+      </div>${opt}`;
+  }
+
+  // Queue simulation
+  let jobs = 0, active = 0;
+  const library = [
+    { t: "One-lamp lighting", s: "Instagram · 1080p · 0:28", img: "reel-lamp.jpg" },
+    { t: "Shooting an ad in one day", s: "YouTube · 1080p · 24:38", img: "interview.jpg" },
+    { t: "City timelapse 4K HDR", s: "YouTube · 4K · 3:04", img: "city-night.jpg" },
+  ];
+
+  function folder(info) {
+    const by = info.d.by.replace(/^@/, "");
+    // Mirrors app/sites.py: YouTube goes straight to <channel>/, other sites to <platform>/<uploader>/
+    if (info.p.id === "youtube") return `~/Downloads/YouTube/${by}/`;
+    return `~/Downloads/YouTube/${info.p.id === "other" ? "Other" : info.p.name}/${by}/`;
+  }
+
+  function startJob(q) {
+    const info = current;
+    const d = info.d;
+    const label = q === "mp3" ? "MP3 320 kbps" : q === "photos" ? `${d.n} photos` : q === "best" ? "best" : (qualities.find(x => String(x[0]) === q) || [])[1];
+    const ext = q === "mp3" ? ".mp3" : q === "photos" ? "" : ".mp4";
+    const id = "job" + (++jobs);
+    const box = $("jobs");
+    if (!box.querySelector(".job")) box.innerHTML = "";
+    const el = document.createElement("div");
+    el.className = "job"; el.id = id;
+    el.innerHTML = `${thumbHTML(info.p.color, info, info.vertical)}
+      <div class="jb"><div class="jt">${esc(d.title)}</div><div class="js">Preparing…</div><div class="bar"><i></i></div></div>
+      <div class="acts"></div>`;
+    box.prepend(el);
+    active++; updateCount();
+    switchView("queue");
+
+    const size = q === "mp3" ? 9.8 : q === "photos" ? 14.2 : ({ 4320: 1840, 2160: 612, 1440: 260, 1080: 148, 720: 74, best: 612 }[q] || 148);
+    const total = info.kind === "playlist" ? size * 24 : size;
+    const js = el.querySelector(".js"), bar = el.querySelector(".bar i");
+    let pct = 0;
+    const tick = setInterval(() => {
+      pct = Math.min(100, pct + 6 + Math.random() * 10);
+      bar.style.width = pct + "%";
+      const mbps = (18 + Math.random() * 14).toFixed(1);
+      const done = (total * pct / 100);
+      const fmt = v => v >= 1000 ? (v / 1024).toFixed(2) + " GB" : v.toFixed(1) + " MB";
+      js.textContent = `${label} · ${fmt(done)} of ${fmt(total)} · ${mbps} MB/s`;
+      if (pct >= 100) {
+        clearInterval(tick);
+        const needsMp4 = ext === ".mp4";
+        if (needsMp4) {
+          js.textContent = `→ MP4 (${q === "4320" || q === "2160" || q === "best" ? "HEVC" : "H.264"})…`;
+          bar.style.width = "100%";
+          setTimeout(() => finish(el, info, label, ext), 900);
+        } else finish(el, info, label, ext);
+      }
+    }, 220);
+  }
+
+  function finish(el, info, label, ext) {
+    const d = info.d;
+    el.classList.add("done");
+    const js = el.querySelector(".js");
+    js.classList.add("ok");
+    js.textContent = `Done · ${folder(info)}${info.kind === "photos" || info.kind === "playlist" ? "" : d.title + ext}`;
+    const acts = el.querySelector(".acts");
+    if (ext === ".mp4" || ext === ".mp3") {
+      acts.innerHTML = `<button class="a-chip">→ SRT and summary</button>`;
+      acts.firstChild.addEventListener("click", ev => {
+        ev.target.disabled = true; ev.target.textContent = "Transcribing…";
+        setTimeout(() => { ev.target.textContent = "SRT and .md ready ✓"; toast("Subtitles and summary saved next to the video ✓"); }, 1400);
+      }, { once: true });
+    }
+    active--; updateCount();
+    library.unshift({ t: d.title, s: `${info.p.name} · ${label}${d.dur.includes(":") ? " · " + d.dur : ""}`, img: d.img || "sunset-sea.jpg" });
+    renderLib();
+    toast("Downloaded ✓");
+  }
+
+  function updateCount() {
+    const n = $("q-count");
+    n.hidden = active === 0; n.textContent = active;
+  }
+
+  function renderLib() {
+    $("lib-count").textContent = library.length;
+    $("lib").innerHTML = library.map(it => `
+      <div class="it">
+        <div class="thumb" style="background-image:url(../thumbs/${it.img})"><span class="play"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span></div>
+        <div class="t">${esc(it.t)}<span>${esc(it.s)}</span></div>
+      </div>`).join("");
+  }
+
+  function switchView(v) {
+    document.querySelectorAll(".win .view").forEach(x => x.classList.toggle("on", x.dataset.v === v));
+    document.querySelectorAll(".win .nav-i").forEach(x => x.classList.toggle("on", x.dataset.view === v));
+    $("app-main").scrollTop = 0;
+  }
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove("show"), 1700);
+  }
+
+  urlbar.addEventListener("submit", fetchInfo);
+  $("paste").addEventListener("click", () => {
+    urlInput.value = pasteCycle[pasteIdx++ % pasteCycle.length];
+    renderPlats(detect(urlInput.value).p.id);
+  });
+  urlInput.addEventListener("input", () => renderPlats(urlInput.value ? detect(urlInput.value).p.id : null));
+  $("plats").addEventListener("click", e => {
+    const b = e.target.closest(".plat");
+    if (!b) return;
+    urlInput.value = samples[b.dataset.p];
+    renderPlats(b.dataset.p);
+    fetchInfo();
+  });
+  res.addEventListener("click", e => {
+    const c = e.target.closest("[data-c]");
+    if (c) {
+      demoChoice = c.dataset.c;
+      res.querySelectorAll("[data-c]").forEach(x => { x.classList.toggle("on", x === c); x.setAttribute("aria-checked", x === c); });
+      return;
+    }
+    if (e.target.closest("[data-go]") && current) startJob(demoChoice);
+  });
+  document.querySelector(".win .side").addEventListener("click", e => {
+    const b = e.target.closest(".nav-i");
+    if (b) switchView(b.dataset.view);
+  });
+  $("back-home").addEventListener("click", () => switchView("home"));
+
+  renderPlats(null);
+  renderLib();
+</script>
+</body>
+</html>
