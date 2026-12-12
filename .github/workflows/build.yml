@@ -1,24 +1,22 @@
-name: Build & release
+name: Build
+
+# Checks that the app builds and starts. It does NOT publish releases: a release built here would be signed
+# ad hoc, and an ad-hoc signature changes with every build, so macOS resets the app's permissions on each update.
+# Releases are built on the Mac that has the "Kadr Dev" certificate and published with `gh release create`
+# (see README, "Збірка").
 
 on:
   push:
     branches: [main]
     # Landing page changes don't need a macOS build
     paths-ignore: ["docs/**"]
-    tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Версія релізу, напр. 1.0.0 (порожньо — лише збірка)"
-        required: false
-        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 env:
-  # A manual run with a version publishes a release; tag pushes still work too.
-  VERSION: ${{ inputs.version || github.ref_name }}
+  VERSION: ${{ github.ref_name }}
 
 jobs:
   build:
@@ -51,12 +49,3 @@ jobs:
         with:
           name: YT-Grab
           path: dist/*
-
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v${VERSION#v}"
-          gh release create "$TAG" dist/YT-Grab.dmg dist/YT-Grab.zip dist/SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "YT Grab $TAG" --notes-file macos/release-notes.md
