@@ -1,8 +1,9 @@
 name: Build
 
-# Checks that the app builds and starts. It does NOT publish releases: a release built here would be signed
+# Builds the universal app and checks that it starts. It does NOT publish releases: what is built here is signed
 # ad hoc, and an ad-hoc signature changes with every build, so macOS resets the app's permissions on each update.
-# Releases are built on the Mac that has the "Kadr Dev" certificate and published with `gh release create`
+# For a release, run this workflow by hand with a version (it uploads the build as an artifact), then sign and
+# pack that artifact on the Mac that has the "Kadr Dev" certificate: macos/sign-release.sh, then `gh release create`
 # (see README, "Для розробників").
 
 on:
@@ -11,12 +12,17 @@ on:
     # Landing page changes don't need a macOS build
     paths-ignore: ["docs/**"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Версія для збірки, напр. 1.5.2 (потім macos/sign-release.sh підписує її й пакує)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 env:
-  VERSION: ${{ github.ref_name }}
+  VERSION: ${{ inputs.version || github.ref_name }}
 
 jobs:
   build:
