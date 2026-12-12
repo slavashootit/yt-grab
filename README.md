@@ -142,7 +142,7 @@ python3 app/app.py                 # запуск у браузері (потр�
 bash macos/build-app.sh            # зібрати й встановити .app локально (потрібен Xcode CLT)
 bash macos/make-release.sh 1.0.0   # універсальний .dmg і .zip у dist/
 ```
-Реліз збирається на Маку, де є сертифікат «Kadr Dev» (збірка без постійного підпису скидає дозволи macOS при кожному оновленні): `bash macos/make-release.sh X.Y.Z`, потім `gh release create vX.Y.Z dist/YT-Grab.dmg dist/YT-Grab.zip dist/SHA256SUMS.txt --title "YT Grab vX.Y.Z" --notes-file macos/release-notes.md`. GitHub Actions (`.github/workflows/build.yml`) лише перевіряє, що програма збирається й запускається, релізів не публікує.
+Реліз підписується на Маку, де є сертифікат «Kadr Dev» (збірка без постійного підпису скидає дозволи macOS при кожному оновленні). Універсальну програму збирає GitHub: `gh workflow run build.yml --ref main -f version=X.Y.Z`. Коли запуск зелений, `macos/sign-release.sh <id запуску>` забирає збірку, підписує її й пакує в `dist/`, потім `gh release create vX.Y.Z dist/YT-Grab.dmg dist/YT-Grab.zip dist/SHA256SUMS.txt --title "YT Grab vX.Y.Z" --notes-file macos/release-notes.md --target <коміт запуску>`. GitHub Actions (`.github/workflows/build.yml`) релізів сам не публікує. `macos/make-release.sh` збирає все локально, але для Intel-частини потрібен повний Xcode (з Command Line Tools лінкування x86_64 не вдається).
 
 Архітектура: Swift-оболонка (`macos/main.swift`, WKWebView) запускає локальний Python-сервер (`app/`, лише стандартна бібліотека)
 через вбудований [uv](https://github.com/astral-sh/uv). Інтерфейс — одна сторінка `app/index.html`.
