@@ -3,7 +3,7 @@ name: Build
 # Checks that the app builds and starts. It does NOT publish releases: a release built here would be signed
 # ad hoc, and an ad-hoc signature changes with every build, so macOS resets the app's permissions on each update.
 # Releases are built on the Mac that has the "Kadr Dev" certificate and published with `gh release create`
-# (see README, "Збірка").
+# (see README, "Для розробників").
 
 on:
   push:
