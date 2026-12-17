@@ -220,6 +220,7 @@ def normalize_url(url: str) -> str:
     url = url.strip()
     if not re.match(r"^https?://", url, re.I):
         raise ValueError("Встав посилання, що починається з http:// або https://")
+    url = sites.resolve_instagram_share(url)
     # A bare channel URL lists its tabs (Videos, Shorts, Live); default to the uploads tab.
     if re.match(r"^https?://(www\.|m\.)?youtube\.com/(@[^/?#]+|channel/[^/?#]+|c/[^/?#]+)/?$", url, re.I):
         url = url.rstrip("/") + "/videos"
@@ -307,9 +308,25 @@ def cookies_readable(browser: str) -> bool:
     return False
 
 
+# Posts Instagram served only as an HTML page when asked with the browser's cookies (yt-dlp then fails with
+# "Failed to parse JSON"); the same public post reads fine without them. Retried once without cookies.
+IG_NO_COOKIES: set[str] = set()
+
+
+def retry_without_cookies(url: str, error: str, cfg: dict) -> bool:
+    """True (and remember the URL) when an Instagram failure is worth one more try without cookies."""
+    platform = sites.detect(url)
+    if (not cfg.get("cookies_browser") or url in IG_NO_COOKIES or not platform or platform[0] != "instagram"
+            or "Failed to parse JSON" not in error):
+        return False
+    print(f"cookies: Instagram answered {url} with a page, retrying without cookies", flush=True)
+    IG_NO_COOKIES.add(url)
+    return True
+
+
 def cookie_args(cfg: dict, url: str = "") -> list[str]:
     browser = cfg.get("cookies_browser")
-    if not browser or sites.TIKTOK_PROFILE.search(url):
+    if not browser or sites.TIKTOK_PROFILE.search(url) or url in IG_NO_COOKIES:
         return []
     if not cookies_readable(browser):
         print(f"cookies: no access to {browser} data — downloading without cookies", flush=True)
@@ -408,14 +425,18 @@ def fetch_info(url: str) -> dict:
             return result
     # A whole TikTok profile pages in 30 videos at a time (~40 s for 800 videos); the preview needs only the first page.
     preview = ["--playlist-end", str(TIKTOK_PREVIEW)] if sites.TIKTOK_PROFILE.search(url) else []
-    cmd = [ytdlp_bin(), *PLUGIN_ARGS, "-J", "--flat-playlist", "--no-warnings", *preview, *cookie_args(cfg, url),
-           *url_args(url)]
+    def info_cmd() -> list[str]:
+        return [ytdlp_bin(), *PLUGIN_ARGS, "-J", "--flat-playlist", "--no-warnings", *preview, *cookie_args(cfg, url),
+                *url_args(url)]
+    cmd = info_cmd()
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
         for _ in range(5):
             if proc.returncode == 0 or "secondary user ID" not in proc.stderr:
                 break
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0 and retry_without_cookies(url, proc.stderr, cfg):
+            proc = subprocess.run(info_cmd(), capture_output=True, text=True, timeout=120)
     except subprocess.TimeoutExpired:
         raise ValueError("Сайт надто довго не відповідає, спробуй ще раз")
     if proc.returncode != 0:
@@ -754,6 +775,10 @@ def run_job(job: Job) -> None:
                 # A post with photos only (or a carousel yt-dlp cannot read): let gallery-dl take it.
                 job.proc = None
                 switch_to_photos(job, cfg, last_error_line("\n".join(tail)))
+            elif not job.cancelled and retry_without_cookies(job.url, "\n".join(tail), cfg):
+                # Run again once this slot is free; cookie_args now leaves the cookies out for this URL.
+                job.status, job.phase = "queued", "пробую без cookies"
+                threading.Thread(target=run_job, args=(job,), daemon=True).start()
             else:
                 job.status = "error"
                 job.error = (sites.friendly_error(last_error_line("\n".join(tail)), job.url, cfg.get("cookies_browser", ""))

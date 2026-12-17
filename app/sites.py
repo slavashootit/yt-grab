@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import urllib.error
+import urllib.request
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 # (key, display name, host suffixes). Order matters only for display.
@@ -40,7 +42,7 @@ PHOTO_POST = re.compile(r"tiktok\.com/@[^/]+/photo/", re.I)
 TIKTOK_PROFILE = re.compile(r"tiktok\.com/@[^/?#]+/?(?:[?#].*)?$", re.I)
 
 # Share/tracking parameters: dropping them lets the same post pasted twice be recognised as one.
-_TRACKING = re.compile(r"^(utm_\w+|igsh|igshid|si|fbclid|gclid|feature|is_from_webapp|sender_device|"
+_TRACKING = re.compile(r"^(utm_\w+|igsh|igshid|jplx|si|fbclid|gclid|feature|is_from_webapp|sender_device|"
                        r"share_\w+|_r|_t|ref|ref_src|ref_url)$", re.I)
 
 # First path segments on instagram.com that are not usernames.
@@ -52,6 +54,35 @@ def clean_url(url: str) -> str:
     parts = urlparse(url.strip())
     query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(k)]
     return urlunparse(parts._replace(query=urlencode(query), fragment=""))
+
+
+# Instagram "Copy link" sometimes gives instagram.com/share/<code> (also /share/reel/<code>), which yt-dlp
+# does not know. Instagram answers it with a redirect to the real /reel/ or /p/ link.
+INSTAGRAM_SHARE = re.compile(r"^https?://(www\.|m\.)?instagram\.com/share/", re.I)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def resolve_instagram_share(url: str) -> str:
+    """Turn an instagram.com/share/... link into the post link it redirects to."""
+    if not INSTAGRAM_SHARE.match(url):
+        return url
+    # A desktop browser user agent gets the page itself (200) instead of the redirect, so use a plain one.
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "curl/8.7"})
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        opener.open(req, timeout=15)
+        target = ""
+    except urllib.error.HTTPError as exc:
+        target = exc.headers.get("Location", "") if exc.code in (301, 302, 303, 307, 308) else ""
+    except OSError:
+        raise ValueError("Не вдалося відкрити коротке посилання Instagram: перевір інтернет і спробуй ще раз")
+    if not re.match(r"^https?://(www\.)?instagram\.com/(reels?|p|tv)/", target, re.I):
+        raise ValueError("Instagram не розкрив це коротке посилання. Відкрий допис у браузері й скопіюй адресу з рядка")
+    return clean_url(target)
 
 
 def instagram_profile(url: str) -> tuple[str, str] | None:
