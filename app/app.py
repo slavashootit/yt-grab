@@ -508,7 +508,9 @@ def build_download_cmd(url: str, quality: str, use_archive: bool, cfg: dict, fil
         template = template.replace(" [%(id)s].", f" [%(id)s] фрагмент {clock_label(section[0])}–{clock_label(section[1])}.")
     cmd = [
         ytdlp_bin(), *PLUGIN_ARGS, "--newline", "--no-colors", "--ignore-errors", "--no-overwrites",
-        "--embed-metadata", "--embed-chapters", "--concurrent-fragments", "4",
+        # A clip gets no chapters: yt-dlp writes the whole video's list, and Finder and editors
+        # then take the last chapter's end as the clip's length (a 1:00 clip shows as 16:12).
+        "--embed-metadata", "--no-embed-chapters" if section else "--embed-chapters", "--concurrent-fragments", "4",
         "--paths", out_dir, "--output", template,
         "--progress-template", PROGRESS_TEMPLATE,
         "--print-to-file", "after_move:filepath", files_log,
