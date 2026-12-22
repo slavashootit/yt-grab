@@ -132,6 +132,23 @@ class Period(Base):
         self.assertIn("--post-filter", cmd("2026-09-01"))
         self.assertIn("pinned=false", cmd(""))
 
+    def test_a_period_is_not_cut_at_the_latest_hundred(self):
+        def cmd(date_from):
+            return photos.profile_cmd("g", "u", "reels", HOME, HOME / "a", [], date_from)
+        self.assertIn(f"max-posts={photos.PERIOD_MAX_POSTS}", cmd("2026-09-01"))
+        self.assertIn(f"max-posts={photos.PROFILE_MAX_POSTS}", cmd(""))
+
+    def test_reaching_the_limit_is_said_aloud(self):
+        self.patch(photos, "PERIOD_MAX_POSTS", 5)
+        files = [HOME / f"2026-12-0{n} - a [Abcdefg{n}].mp4" for n in range(1, 6)]
+        for f in files:
+            f.write_bytes(b"x")
+        self.patch(photos, "gallery_bin", lambda own: self.script("gallery", f"print({chr(10).join(map(str, files))!r})"))
+        job = app.start_profile(IG, "reels", "2026-09-01", "", False)
+        self.assertTrue(wait_for(lambda: job.status == "done"), job.error)
+        self.assertEqual(len(job.files), 5)
+        self.assertIn("більше за раз не беру", job.error)
+
 
 class Errors(Base):
     def test_expired_login(self):

@@ -84,8 +84,14 @@ def download_cmd(binary: str, url: str, folder: Path, cookies: list[str]) -> lis
     return [binary, "-D", str(folder), "-f", "{num:>02}.{extension}", *cookies, url]
 
 
-# Instagram profiles: a few dozen latest posts are plenty and keep the account clear of rate limits.
+# Instagram profiles without a start date: the latest posts only, to keep the account clear of rate limits.
 PROFILE_MAX_POSTS = 100
+# With a start date the whole period is wanted; this is only a stop for a period of several years.
+PERIOD_MAX_POSTS = 500
+
+
+def max_posts(date_from: str) -> int:
+    return PERIOD_MAX_POSTS if date_from else PROFILE_MAX_POSTS
 
 
 def profile_dir(out_dir: str, username: str) -> Path:
@@ -124,7 +130,7 @@ def profile_cmd(binary: str, username: str, tab: str, folder: Path, archive: Pat
     name = "{date:%Y-%m-%d}{description[:60]:? - //} [{post_shortcode}]"
     name += "{num:? #//>02}.{extension}" if tab == "posts" else ".{extension}"
     cmd = [binary, "-D", str(folder), "-f", name, "--download-archive", str(archive),
-           "-o", f"max-posts={PROFILE_MAX_POSTS}", *quality_args(quality), *cookies]
+           "-o", f"max-posts={max_posts(date_from)}", *quality_args(quality), *cookies]
     if date_from:
         cmd += ["--post-filter", since_filter(date_from)]
     else:

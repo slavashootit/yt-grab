@@ -498,7 +498,7 @@
           <div class="seg" data-btab><button type="button" data-v="reels" class="on">Рілси</button><button type="button" data-v="posts">Усі пости</button></div>
           <div class="seg" data-bperiod><button type="button" data-v="7">7 днів</button><button type="button" data-v="30" class="on">30 днів</button><button type="button" data-v="90">3 місяці</button><button type="button" data-v="all">Увесь час</button></div>
         </div>
-        <div class="profile-note">З кожного профілю беру до 100 останніх постів за цей період. Профілі качаються по одному, щоб Instagram не обмежив вхід.</div>
+        <div class="profile-note">З кожного профілю беру все за цей період, а за весь час — 100 останніх постів. Профілі качаються по одному, щоб Instagram не обмежив вхід.</div>
       </div>
       <div class="batch-result" id="batch-result" hidden></div>
     </div>
@@ -1156,7 +1156,7 @@ function renderProfile(info) {
       <div class="period"><div class="period-label" id="profile-quality-label">Якість відео</div>${qualitySeg(LIST_QUALITIES, state.choice, "wrap", "profile-quality-label")}</div>
       ${mp4Toggle()}
       <button class="q best profile-go" id="profile-go"><b></b><span></span></button>
-      <div class="profile-note">Беру до ${info.max_posts} останніх постів. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
+      <div class="profile-note">За період беру все (до ${info.period_max} постів), за весь час — ${info.max_posts} останніх. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
     </div></div>`;
   const update = () => {
     const d = state.period === "custom" ? { date_from: $("#result [data-from]").value, date_to: $("#result [data-to]").value } : null;

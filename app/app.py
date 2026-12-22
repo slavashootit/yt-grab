@@ -453,7 +453,7 @@ def fetch_info(url: str) -> dict:
     if profile:
         # Reading a profile needs a login and is slow; the date range is chosen first, the posts come later.
         return {"kind": "profile", "platform": "Instagram", "uploader": profile[0], "title": "@" + profile[0],
-                "tab": profile[1], "max_posts": photos.PROFILE_MAX_POSTS,
+                "tab": profile[1], "max_posts": photos.PROFILE_MAX_POSTS, "period_max": photos.PERIOD_MAX_POSTS,
                 "has_cookies": bool(cfg.get("cookies_browser")),
                 "cookies_access": cookies_readable(cfg.get("cookies_browser") or ""),
                 "has_gallery": photos.gallery_bin(VENV_DIR) is not None}
@@ -1436,10 +1436,14 @@ def run_profile(job: Job) -> None:
                 job.status, job.percent, job.current = "done", 100.0, ""
                 if skipped:
                     job.note = f"Уже були завантажені раніше: {skipped}"
+                posts = {m.group(1) for m in (re.search(r"\[([\w-]{5,})\][^\[]*$", f) for f in job.files) if m}
+                limit = photos.max_posts(job.date_from)
+                if job.date_from and len(posts) + skipped >= limit - photos.MAX_PINNED and not code:
+                    job.error = f"Узяв {limit} постів, більше за раз не беру. Старіші докачай окремо, з меншим періодом"
                 if code != 0:
                     job.error = "Частину постів пропущено: " + sites.friendly_error(
                         last_error_line("\n".join(tail)), job.url, cfg.get("cookies_browser", ""))
-                elif not job.files:
+                elif not job.files and not job.error:
                     job.error = "За цей період нових постів немає" if skipped == 0 else "Нових постів немає"
                 if job.mp4 and job.files:
                     queue_mp4(job, cfg)
