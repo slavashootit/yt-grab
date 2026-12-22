@@ -1,0 +1,34 @@
+/* YT Grab living on its own page: anything here can be grabbed, and it goes through the queue. */
+body { padding-bottom: 88px; }
+.gl-get { position: absolute; z-index: 4; right: 14px; top: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 11px; background: #ff6b4a; color: #1a0d08; font: 650 15px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); transition: background .15s, transform .12s; }
+.gl-get:hover { background: #ff8a6e; } .gl-get:active { transform: scale(.96); }
+.gl-get svg { width: 17px; height: 17px; }
+.gl-get.small { right: 8px; top: 5px; min-height: 32px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; box-shadow: none; }
+.gl-host { position: relative; } .file.gl-host .fh { min-height: 42px; }
+section h2 .gl-h { position: static; display: inline-grid; place-items: center; width: 42px; min-height: 42px; padding: 0; margin-left: 12px; vertical-align: .08em; box-shadow: none; background: var(--accent-soft); color: var(--accent); letter-spacing: 0; }
+section h2 .gl-h:hover { background: #ff6b4a; color: #1a0d08; }
+.gl { position: fixed; z-index: 60; right: 18px; bottom: 18px; width: min(370px, calc(100vw - 24px)); display: grid; justify-items: end; gap: 10px; color: #f3efe9; font: 14px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.gl-tab { display: flex; align-items: center; gap: 11px; min-height: 54px; padding: 0 18px 0 9px; border-radius: 17px; border: 1px solid #3a342f; background: #1d1c1a; color: #f3efe9; font: 600 15px/1 -apple-system, system-ui, sans-serif; cursor: pointer; box-shadow: 0 14px 40px rgba(0, 0, 0, .4); font-variant-numeric: tabular-nums; }
+.gl-tab:hover { background: #262422; }
+.gl-tab svg { width: 38px; height: 38px; }
+.gl-tab .tr { fill: none; stroke: #37322d; stroke-width: 3.5; } .gl-tab .pr { fill: none; stroke: #ff6b4a; stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray .15s linear; }
+.gl.done .gl-tab .pr { stroke: #7fd49a; }
+.gl-tab.hit { animation: gl-hit .35s cubic-bezier(.2, 1.4, .4, 1); } @keyframes gl-hit { 45% { transform: scale(1.07); } }
+.gl-box { width: 100%; max-height: min(420px, calc(100dvh - 110px)); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid #3a342f; background: #141312; box-shadow: 0 30px 80px -10px rgba(0, 0, 0, .7); overflow: hidden; animation: gl-up .2s cubic-bezier(.2, .9, .25, 1); }
+.gl-box[hidden] { display: none; } @keyframes gl-up { from { transform: translateY(12px); opacity: 0; } }
+.gl-box ul { list-style: none; margin: 0; padding: 8px; overflow-y: auto; }
+.gl-box li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 8px; border-radius: 12px; }
+.gl-box li:hover { background: #1d1c1a; }
+.gl-th { grid-row: span 2; width: 64px; height: 42px; border-radius: 7px; background: #302d2a center / cover; display: grid; place-items: center; font: 700 12px/1 ui-monospace, Menlo, monospace; color: #ffb39f; }
+.gl-box b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-box small { grid-column: 2; font-size: 13px; color: #b3aba1; font-variant-numeric: tabular-nums; }
+.gl-box a { grid-row: 1 / span 2; grid-column: 3; color: #1a0d08; background: #ff6b4a; text-decoration: none; font-weight: 650; padding: 10px 13px; border-radius: 10px; }
+.gl-box a:hover { background: #ff8a6e; }
+.gl-line { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: #302d2a; overflow: hidden; margin-top: 6px; } .gl-line i { display: block; height: 100%; background: #ff6b4a; transform-origin: 0 0; transform: scaleX(0); }
+.gl-box li.ok .gl-line { display: none; }
+.gl-none { margin: 0; padding: 18px; color: #c9c1b7; font-size: 15px; }
+.gl-fly { position: fixed; z-index: 66; left: 0; top: 0; border-radius: 12px; background: #ff6b4a center / cover; pointer-events: none; box-shadow: 0 16px 40px rgba(0, 0, 0, .4); }
+.gl :focus-visible, .gl-get:focus-visible { outline: 2px solid #ffb39f; outline-offset: 2px; }
+@media (max-width: 640px) { .gl { right: 12px; bottom: 12px; } }
+@media (prefers-reduced-motion: reduce) { .gl-box, .gl-tab.hit { animation: none; } }
+@media print { .gl, .gl-get { display: none; } }
