@@ -18,7 +18,9 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 import webbrowser
 from http import HTTPStatus
@@ -61,10 +63,12 @@ PROGRESS_PREFIX = "[ytgrab]"
 PROGRESS_TEMPLATE = (
     "download:" + PROGRESS_PREFIX
     + " %(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s"
-    + "|%(info.playlist_index)s|%(info.n_entries)s|%(info.title)s"
+    + "|%(info.playlist_index)s|%(info.n_entries)s|%(info.thumbnail)s|%(info.title)s"
 )
 COOKIE_BROWSERS = {"", "chrome", "safari", "firefox", "brave", "edge", "chromium", "opera", "vivaldi"}
-MAX_PARALLEL_JOBS = 2
+MAX_PARALLEL_JOBS = 3
+# A dropped connection or a server hiccup is tried again this many times before the card turns red.
+AUTO_RETRIES = 2
 # How many latest videos of a non-YouTube channel/profile are checked against a date range.
 DATE_SCAN_LIMIT = 150
 
@@ -83,6 +87,7 @@ DEFAULT_SETTINGS = {
 }
 
 settings_lock = threading.Lock()
+state_lock = threading.Lock()
 jobs_lock = threading.Lock()
 jobs: dict[str, "Job"] = {}
 job_slots = threading.Semaphore(MAX_PARALLEL_JOBS)
@@ -94,6 +99,19 @@ transcribe_slots = threading.Semaphore(1)
 
 
 # ---------- settings ----------
+
+def write_file(path: Path, text: str, private: bool = False) -> None:
+    """Replace a file in one step: a crash or a full disk halfway never leaves it empty."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:6]}.tmp")
+    try:
+        tmp.write_text(text, "utf-8")
+        if private:
+            tmp.chmod(0o600)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
 
 def load_settings() -> dict:
     data = dict(DEFAULT_SETTINGS)
@@ -152,8 +170,7 @@ def save_settings(new: dict) -> dict:
             if new["summary_lang"] not in dict(summarize.LANGUAGES):
                 raise ValueError("Невідома мова підсумку")
             data["summary_lang"] = new["summary_lang"]
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+        write_file(SETTINGS_FILE, json.dumps(data, ensure_ascii=False, indent=2), private=True)  # may hold the Groq key
         return data
 
 
@@ -308,18 +325,20 @@ def cookies_readable(browser: str) -> bool:
     return False
 
 
-# Posts Instagram served only as an HTML page when asked with the browser's cookies (yt-dlp then fails with
-# "Failed to parse JSON"); the same public post reads fine without them. Retried once without cookies.
+# Posts Instagram refused when asked with the browser's cookies: with an expired login it serves an HTML page
+# (yt-dlp: "Failed to parse JSON") or redirects home (gallery-dl), while the same public post reads fine
+# without cookies. Retried once without them.
 IG_NO_COOKIES: set[str] = set()
+IG_COOKIES_REFUSED = re.compile(r"failed to parse json|redirect to (?:home|login) page", re.I)
 
 
 def retry_without_cookies(url: str, error: str, cfg: dict) -> bool:
     """True (and remember the URL) when an Instagram failure is worth one more try without cookies."""
     platform = sites.detect(url)
     if (not cfg.get("cookies_browser") or url in IG_NO_COOKIES or not platform or platform[0] != "instagram"
-            or "Failed to parse JSON" not in error):
+            or not IG_COOKIES_REFUSED.search(error)):
         return False
-    print(f"cookies: Instagram answered {url} with a page, retrying without cookies", flush=True)
+    print(f"cookies: Instagram refused {url} with the browser's login, retrying without cookies", flush=True)
     IG_NO_COOKIES.add(url)
     return True
 
@@ -351,7 +370,8 @@ def describe_video(info: dict) -> dict:
     audio_size = max((format_size(f) for f in audio), default=0)
     by_height: dict[int, dict] = {}
     for f in formats:
-        height = f.get("height")
+        # Like YouTube's own labels: a vertical 1080x1920 video is "1080p", so the shorter side counts.
+        height = min(f.get("height") or 0, f.get("width") or f.get("height") or 0)
         if not height or f.get("vcodec") in (None, "none"):
             continue
         current = by_height.get(height)
@@ -359,6 +379,8 @@ def describe_video(info: dict) -> dict:
             by_height[height] = f
     qualities = []
     for height in sorted(by_height, reverse=True):
+        if qualities and height > qualities[-1]["height"] * 0.8:
+            continue  # YouTube's odd 608x1080 next to 720p: not a choice worth a button
         f = by_height[height]
         size = format_size(f)
         if f.get("acodec") in (None, "none"):
@@ -399,7 +421,12 @@ def fetch_photos(url: str, cfg: dict) -> dict | None:
     if not binary:
         return None
     try:
-        return photos.probe(binary, url, cfg.get("cookies_browser", ""))
+        try:
+            return photos.probe(binary, url, cookie_args(cfg, url))
+        except ValueError as exc:
+            if not retry_without_cookies(url, str(exc), cfg):
+                raise
+            return photos.probe(binary, url, [])
     except subprocess.TimeoutExpired:
         raise ValueError("Сайт надто довго не відповідає, спробуй ще раз")
     except ValueError as exc:
@@ -467,7 +494,7 @@ def fetch_info(url: str) -> dict:
 
 def last_error_line(text: str) -> str:
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
-    errors = [line for line in lines if line.startswith("ERROR")]
+    errors = [line for line in lines if line.startswith("ERROR") or "][error]" in line]
     return (errors or lines or [""])[-1][:400]
 
 
@@ -526,11 +553,11 @@ def build_download_cmd(url: str, quality: str, use_archive: bool, cfg: dict, fil
         # Best available source (usually Opus) -> MP3 320 kbps, which every player and editor accepts.
         cmd += ["--format", "ba/b", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "320K"]
     else:
-        if quality == "best":
-            cmd += ["--format", "bv*+ba/b"]
-        else:
-            height = int(quality)
-            cmd += ["--format", f"bv*[height<={height}]+ba/b[height<={height}]/bv*+ba/b"]
+        cmd += ["--format", "bv*+ba/b"]
+        if quality != "best":
+            # "res" is the shorter side: a filter on height gave vertical videos 608x1080 instead of 1080x1920.
+            # The best one up to this size, or the smallest there is when all are bigger.
+            cmd += ["--format-sort", f"res:{int(quality)}"]
         cmd += ["--merge-output-format", "mkv"]
     if section:
         # Cut exactly at the given seconds (re-encodes the edges), not at the nearest keyframe.
@@ -580,6 +607,16 @@ class Job:
         self.streams = 1  # separate files yt-dlp fetches for one video (video + audio = 2)
         self.section: list[float] | None = None  # [start, end] seconds: download only this clip
         self.stream = 0  # which of them is downloading now
+        self.attempts = 0  # automatic retries after a network hiccup
+
+    def spawn(self, cmd: list[str], **options) -> subprocess.Popen:
+        """Start the job's program in its own process group, so stopping it also stops what it started
+        (yt-dlp leaves its ffmpeg running otherwise)."""
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                                     bufsize=1, start_new_session=True, **{"stderr": subprocess.STDOUT, **options})
+        if self.cancelled:  # cancelled while the program was starting
+            stop_process(self.proc)
+        return self.proc
 
     def to_disk(self) -> dict:
         """What is needed to show the job after a restart and to start it again."""
@@ -649,6 +686,7 @@ class Job:
             "eta": self.eta, "item": self.item, "current": self.current, "error": self.error,
             "files": self.files, "created": self.created, "converting": self.converting,
             "date_from": self.date_from, "date_to": self.date_to, "conv": self.conversion_progress(),
+            "video_quality": self.info.get("quality", "best") if self.kind == "profile" and hasattr(self, "info") else "",
         }
 
     def conversion_progress(self) -> dict | None:
@@ -679,11 +717,33 @@ class Job:
         }
 
 
-def parse_progress(job: Job, line: str) -> None:
-    parts = line[len(PROGRESS_PREFIX):].strip().split("|", 5)
-    if len(parts) < 6:
+def stop_process(proc: subprocess.Popen | None) -> None:
+    """Ask a job's process group to finish; whatever still runs after five seconds is killed."""
+    if proc is None or proc.poll() is not None:
         return
-    percent, speed, eta, index, total, title = (p.strip() for p in parts)
+
+    def send(sig: int) -> None:
+        try:
+            os.killpg(proc.pid, sig)
+        except (OSError, AttributeError):  # already gone, or no process groups (Windows)
+            if proc.poll() is None:
+                proc.terminate()
+
+    def insist() -> None:
+        try:
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            send(getattr(signal, "SIGKILL", signal.SIGTERM))
+
+    send(signal.SIGTERM)
+    threading.Thread(target=insist, daemon=True).start()
+
+
+def parse_progress(job: Job, line: str) -> None:
+    parts = line[len(PROGRESS_PREFIX):].strip().split("|", 6)
+    if len(parts) < 7:
+        return
+    percent, speed, eta, index, total, thumbnail, title = (p.strip() for p in parts)
     try:
         part = float(percent.rstrip("%"))
     except ValueError:
@@ -702,6 +762,10 @@ def parse_progress(job: Job, line: str) -> None:
     job.phase = "качаю звук" if job.streams > 1 and job.stream >= 1 else "качаю"
     if title and title != "NA":
         job.current = title
+        if job.title == job.url and not job.item:  # a link from a batch: its card learns the name only now
+            job.title = title
+    if not job.thumbnail:
+        job.thumbnail = clean_thumbnail(thumbnail)
 
 
 FORMATS_LINE = re.compile(r"Downloading \d+ format\(s\): (\S+)")
@@ -742,11 +806,7 @@ def run_job(job: Job) -> None:
             cmd = build_download_cmd(job.url, job.quality, job.use_archive, cfg, files_log, job.date_from, job.date_to,
                                      job.section)
             job.status, job.phase = "running", "читаю сторінку"
-            job.proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                encoding="utf-8", errors="replace", bufsize=1,
-            )
-            assert job.proc.stdout is not None
+            job.spawn(cmd)
             for raw in job.proc.stdout:
                 line = raw.rstrip()
                 if line.startswith(PROGRESS_PREFIX):
@@ -781,6 +841,13 @@ def run_job(job: Job) -> None:
                 # Run again once this slot is free; cookie_args now leaves the cookies out for this URL.
                 job.status, job.phase = "queued", "пробую без cookies"
                 threading.Thread(target=run_job, args=(job,), daemon=True).start()
+            elif job.attempts < AUTO_RETRIES and sites.TRANSIENT.search(last_error_line("\n".join(tail))):
+                # yt-dlp continues the .part file, so nothing is downloaded twice.
+                job.attempts += 1
+                job.status, job.phase = "queued", "зв'язок зірвався, пробую ще раз"
+                again = threading.Timer(10 * job.attempts, run_job, args=(job,))
+                again.daemon = True
+                again.start()
             else:
                 job.status = "error"
                 job.error = (sites.friendly_error(last_error_line("\n".join(tail)), job.url, cfg.get("cookies_browser", ""))
@@ -840,9 +907,7 @@ def start_job(url: str, title: str, quality: str, use_archive: bool, mp4: bool =
 
 def run_ffmpeg(job: Job, cmd: list[str], duration: float) -> tuple[int, str]:
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err:
-        job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, text=True,
-                                    encoding="utf-8", errors="replace", bufsize=1)
-        assert job.proc.stdout is not None
+        job.spawn(cmd, stderr=err)
         speed = 0.0
         for raw in job.proc.stdout:
             key, _, value = raw.strip().partition("=")
@@ -978,9 +1043,7 @@ def run_steps(job: Job, steps: list[tuple[str, list[str]]], finish: Callable[[Jo
             if job.cancelled:
                 break
             job.current = label
-            job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                        encoding="utf-8", errors="replace", bufsize=1)
-            assert job.proc.stdout is not None
+            job.spawn(cmd)
             for raw in job.proc.stdout:
                 if raw.strip():
                     tail = (tail + [raw.strip()])[-20:]
@@ -1074,40 +1137,53 @@ def read_state() -> dict:
 
 
 def write_state(**changes) -> None:
-    data = read_state()
-    data.update(changes)
-    try:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        STATE_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
-    except OSError:
-        pass
+    with state_lock:
+        data = read_state()
+        data.update(changes)
+        try:
+            write_file(STATE_FILE, json.dumps(data, ensure_ascii=False, indent=2))
+        except OSError:
+            pass
 
 
 def version_tuple(version: str | None) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version or ""))
 
 
-def latest_ytdlp(force: bool = False) -> str | None:
-    """Newest yt-dlp on PyPI; asked at most once in 20 hours."""
+def pypi_version(package: str) -> str:
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=15) as resp:
+        return str(json.load(resp)["info"]["version"])
+
+
+def latest_tools(force: bool = False) -> dict[str, str | None]:
+    """Newest yt-dlp and gallery-dl on PyPI; asked at most once in 20 hours."""
     state = read_state()
-    if not force and time.time() - float(state.get("ytdlp_checked") or 0) < 20 * 3600:
-        return state.get("ytdlp_latest")
+    known = {"yt-dlp": state.get("ytdlp_latest"), "gallery-dl": state.get("gallery_latest")}
+    if not force and all(known.values()) and time.time() - float(state.get("ytdlp_checked") or 0) < 20 * 3600:
+        return known
     try:
-        with urllib.request.urlopen("https://pypi.org/pypi/yt-dlp/json", timeout=15) as resp:
-            latest = str(json.load(resp)["info"]["version"])
+        known = {package: pypi_version(package) for package in known}
     except Exception:  # offline or PyPI is down: try again on the next round
-        return state.get("ytdlp_latest")
-    write_state(ytdlp_checked=time.time(), ytdlp_latest=latest)
-    return latest
+        return known
+    write_state(ytdlp_checked=time.time(), ytdlp_latest=known["yt-dlp"], gallery_latest=known["gallery-dl"])
+    return known
 
 
-def ytdlp_outdated() -> str | None:
-    """The newer version, when YT Grab's own yt-dlp is behind PyPI."""
-    info = ytdlp_info()
-    if not (info["own"] and info["version"]):
-        return None
-    latest = latest_ytdlp()
-    return latest if latest and version_tuple(latest) > version_tuple(info["version"]) else None
+def own_version(package: str) -> str | None:
+    """Version of a package in YT Grab's private venv, read from its folder name without starting it."""
+    name = package.replace("-", "_")
+    found = [d.name[len(name) + 1:-len(".dist-info")] for root in ("lib/python*/site-packages", "Lib/site-packages")
+             for d in VENV_DIR.glob(f"{root}/{name}-*.dist-info")]
+    return max(found, key=version_tuple) if found else None
+
+
+def outdated_tools() -> dict[str, str]:
+    """{package: newer version} for YT Grab's own yt-dlp and gallery-dl that are behind PyPI."""
+    own = {package: own_version(package) for package in ("yt-dlp", "gallery-dl")}
+    if not own["yt-dlp"]:
+        return {}
+    latest = latest_tools()
+    return {p: latest[p] for p, v in own.items() if latest[p] and version_tuple(latest[p]) > version_tuple(v)}
 
 
 APP_RELEASE_API = "https://api.github.com/repos/slavashootit/yt-grab/releases/latest"
@@ -1164,17 +1240,17 @@ def active_jobs() -> int:
 
 
 def watch_ytdlp() -> None:
-    """Sites change weekly and an old yt-dlp is the usual reason a download fails,
+    """Sites change weekly and an old yt-dlp or gallery-dl is the usual reason a download fails,
     so a newer release is installed quietly as soon as the queue is idle."""
     time.sleep(20)
     while True:
         check_app_release()
         try:
-            latest = ytdlp_outdated() if can_self_install() else None
-            if latest:
+            newer = outdated_tools() if can_self_install() else {}
+            if newer:
                 while active_jobs():
                     time.sleep(30)
-                job = start_setup(f"Оновлення yt-dlp до {latest}")
+                job = start_setup("Оновлення " + ", ".join(f"{p} до {v}" for p, v in newer.items()))
                 while job.status in ("queued", "running"):
                     time.sleep(2)
                 if job.status != "done":
@@ -1203,9 +1279,9 @@ def run_gallery(job: Job, cmd: list[str], cfg: dict, total: int = 0) -> tuple[in
     """Run gallery-dl, collecting new files into job.files. Returns (exit code, output tail, skipped)."""
     tail: list[str] = []
     skipped = 0
-    job.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                encoding="utf-8", errors="replace", bufsize=1)
-    assert job.proc.stdout is not None
+    if job.cancelled:  # cancelled while the post was being looked up
+        return 1, tail, skipped
+    job.spawn(cmd)
     for raw in job.proc.stdout:
         line = raw.strip()
         existed = line.startswith("# ")  # "# " marks files that were already there (or in the archive)
@@ -1252,7 +1328,7 @@ def download_photos(job: Job, cfg: dict, binary: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     total = max(1, int(job.info.get("count") or 1))
     job.status, job.current = "running", folder.name
-    code, tail, _ = run_gallery(job, photos.download_cmd(binary, job.url, folder, cfg.get("cookies_browser", "")),
+    code, tail, _ = run_gallery(job, photos.download_cmd(binary, job.url, folder, cookie_args(cfg, job.url)),
                                 cfg, total)
     if job.cancelled:
         job.status = "cancelled"
@@ -1331,10 +1407,15 @@ def run_profile(job: Job) -> None:
             folder.mkdir(parents=True, exist_ok=True)
             # gallery-dl's --date-before is exclusive; the UI's "to" date is inclusive.
             before = (date.fromisoformat(job.date_to) + timedelta(days=1)).isoformat() if job.date_to else ""
-            cmd = photos.profile_cmd(binary, username, tab, folder, Path(cfg["out_dir"]) / ".archive-gallery.sqlite3",
-                                     cfg.get("cookies_browser", ""), job.date_from, before)
+            quality = str(job.info.get("quality") or "best")
+            # Sound keeps its own archive, so it never blocks a later video download of the same reels.
+            archive = ".archive-gallery-audio.sqlite3" if quality == "audio" else ".archive-gallery.sqlite3"
+            cmd = photos.profile_cmd(binary, username, tab, folder, Path(cfg["out_dir"]) / archive,
+                                     cookie_args(cfg, job.url), job.date_from, before, quality)
             job.status, job.current = "running", "читаю профіль"
             code, tail, skipped = run_gallery(job, cmd, cfg)
+            if quality == "audio" and job.files:
+                extract_sound(job)
             if job.cancelled:
                 job.status = "cancelled"
             elif job.files or code == 0:
@@ -1363,6 +1444,27 @@ def run_profile(job: Job) -> None:
             job.proc = None
 
 
+def extract_sound(job: Job) -> None:
+    """Turn a profile's freshly downloaded videos into MP3s; the videos themselves were only the source."""
+    tools = converter.ffmpeg_bin()
+    if not tools:
+        raise RuntimeError("ffmpeg не знайдено: Налаштування → «Оновити компоненти»")
+    job.current = "роблю MP3"
+    for n, path in enumerate(list(job.files)):
+        src = Path(path)
+        if job.cancelled or src.suffix.lower() not in MEDIA_EXT - AUDIO_EXT - IMAGE_EXT:
+            continue
+        dst, part = src.with_suffix(".mp3"), src.with_suffix(".part.mp3")
+        code = subprocess.run([tools[0], "-y", "-v", "error", "-nostdin", "-i", str(src), "-vn", "-map", "0:a:0",
+                               "-b:a", "320k", str(part)], capture_output=True).returncode
+        if code == 0:
+            part.replace(dst)
+            src.unlink(missing_ok=True)
+            job.files[n] = str(dst)
+        else:  # a silent reel: keep the video rather than lose it
+            part.unlink(missing_ok=True)
+
+
 def profile_title(username: str, tab: str, date_from: str, date_to: str) -> str:
     date_from, date_to = (f"{d[8:10]}.{d[5:7]}.{d[:4]}" if d else "" for d in (date_from, date_to))
     if date_from and date_to:
@@ -1376,19 +1478,21 @@ def profile_title(username: str, tab: str, date_from: str, date_to: str) -> str:
     return f"@{username} · {PROFILE_TABS[tab]} · {period}"
 
 
-def start_profile(url: str, tab: str, date_from: str, date_to: str, mp4: bool) -> Job:
+def start_profile(url: str, tab: str, date_from: str, date_to: str, mp4: bool, quality: str = "best") -> Job:
     profile = sites.instagram_profile(url)
     if not profile:
         raise ValueError("Це не посилання на профіль Instagram")
     if tab not in PROFILE_TABS:
         raise ValueError("Обери рілси або пости")
+    if quality not in ("best", "audio") and not quality.isdigit():
+        raise ValueError("Невідома якість")
     if not photos.gallery_bin(VENV_DIR):
         raise ValueError("Для профілів Instagram потрібен gallery-dl: Налаштування → «Оновити компоненти»")
     username = profile[0]
     job = Job(f"https://www.instagram.com/{username}/{tab}/", profile_title(username, tab, date_from, date_to),
               tab, True, kind="profile")
-    job.info = {"username": username, "tab": tab}
-    job.date_from, job.date_to, job.mp4 = date_from, date_to, mp4
+    job.info = {"username": username, "tab": tab, "quality": quality}
+    job.date_from, job.date_to, job.mp4 = date_from, date_to, mp4 and quality != "audio"
     with jobs_lock:
         for other in jobs.values():
             if other.kind == "profile" and other.status in ("queued", "running") and other.url == job.url:
@@ -1400,6 +1504,9 @@ def start_profile(url: str, tab: str, date_from: str, date_to: str, mp4: bool) -
 
 # ---------- batches ----------
 
+BATCH_LIMIT = 200
+
+
 def start_batch(urls: list, quality: str, mp4: bool, profile_tab: str = "reels",
                 date_from: str = "", date_to: str = "") -> dict:
     """Queue many links from any sites at once; photo posts are routed to gallery-dl by run_job.
@@ -1408,12 +1515,24 @@ def start_batch(urls: list, quality: str, mp4: bool, profile_tab: str = "reels",
     """
     added, errors, seen = [], [], set()
     duplicates = 0
-    for raw in urls[:200]:
-        raw = str(raw).strip()
-        if not raw:
-            continue
+
+    def resolve(raw: str) -> str | ValueError:
         try:
-            url = normalize_url(sites.clean_url(raw))
+            return normalize_url(sites.clean_url(raw))
+        except ValueError as exc:
+            return exc
+
+    links = [raw for raw in (str(u).strip() for u in urls) if raw]
+    for raw in links[BATCH_LIMIT:]:
+        errors.append({"url": raw, "error": f"За раз беру до {BATCH_LIMIT} посилань, це додай наступною пачкою"})
+    links = links[:BATCH_LIMIT]
+    # Short Instagram /share/ links each need a request: ask for several at once instead of one after another.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        resolved = list(pool.map(resolve, links))
+    for raw, url in zip(links, resolved):
+        try:
+            if isinstance(url, ValueError):
+                raise url
             if url in seen:
                 duplicates += 1
                 continue
@@ -1421,7 +1540,7 @@ def start_batch(urls: list, quality: str, mp4: bool, profile_tab: str = "reels",
             if sites.instagram_profile(url):
                 # A link that names its tab (/reels/, /posts/) keeps it; a bare profile takes the batch choice.
                 named = re.search(r"/(reels|posts)/?$", urlparse(url).path)
-                job = start_profile(url, named.group(1) if named else profile_tab, date_from, date_to, mp4)
+                job = start_profile(url, named.group(1) if named else profile_tab, date_from, date_to, mp4, quality)
             else:
                 job = start_job(url, "", quality, use_archive=True, mp4=mp4)
             added.append({"url": url, "id": job.id})
@@ -1678,9 +1797,8 @@ def cancel_job(job_id: str) -> None:
     if not job:
         raise ValueError("Завдання не знайдено")
     job.cancelled = True
-    proc = job.proc
-    if proc and proc.poll() is None:
-        proc.terminate()
+    if job.proc and job.proc.poll() is None:
+        stop_process(job.proc)
     elif job.status == "queued":
         job.status = "cancelled"
 
@@ -1700,7 +1818,8 @@ def retry_job(job_id: str) -> Job:
     elif job.kind == "photos":
         new = start_photos(job.url, {**(getattr(job, "info", None) or {}), "title": job.title})
     elif job.kind == "profile":
-        new = start_profile(job.url, str(job.info.get("tab") or "reels"), job.date_from, job.date_to, job.mp4)
+        new = start_profile(job.url, str(job.info.get("tab") or "reels"), job.date_from, job.date_to, job.mp4,
+                            str(job.info.get("quality") or "best"))
     elif job.kind == "convert":
         new = start_convert(job.url, job.preset, job.res, replace=job.replace)
     else:
@@ -1717,7 +1836,7 @@ def retry_after_update(job_id: str) -> Job:
     job = jobs.get(job_id)
     if not job or not job.can_retry():
         raise ValueError("Це завдання не можна повторити")
-    latest_ytdlp(force=True)
+    latest_tools(force=True)
     setup = start_setup("Оновлення yt-dlp")
 
     def wait() -> None:
@@ -1794,10 +1913,7 @@ def jobs_snapshot() -> str:
 
 def save_jobs(snapshot: str) -> None:
     try:
-        JOBS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = JOBS_FILE.with_suffix(".tmp")
-        tmp.write_text(snapshot, "utf-8")
-        tmp.replace(JOBS_FILE)
+        write_file(JOBS_FILE, snapshot)
     except OSError as exc:
         print(f"queue not saved: {exc}", flush=True)
 
@@ -1922,6 +2038,18 @@ def open_path(path_str: str, reveal: bool) -> None:
             os.startfile(str(path))  # type: ignore[attr-defined]
     else:
         subprocess.Popen(["xdg-open", str(path.parent if reveal else path)])
+
+
+BROWSER_APPS = {"chrome": "Google Chrome", "safari": "Safari", "firefox": "Firefox", "brave": "Brave Browser",
+                "edge": "Microsoft Edge", "chromium": "Chromium", "opera": "Opera", "vivaldi": "Vivaldi"}
+
+
+def open_in_browser(url: str, browser: str) -> None:
+    """Open a page in the browser whose cookies YT Grab uses: logging in anywhere else would not help."""
+    app = BROWSER_APPS.get(browser)
+    if sys.platform == "darwin" and app and subprocess.run(["open", "-a", app, url], capture_output=True).returncode == 0:
+        return
+    webbrowser.open(url)
 
 
 # ---------- image previews ----------
@@ -2063,7 +2191,7 @@ class Handler(BaseHTTPRequestHandler):
                 date_from, date_to = parse_dates(data)
                 mp4 = bool(data.get("mp4", load_settings().get("auto_mp4")))
                 self._send_json(start_profile(normalize_url(str(data.get("url", ""))), str(data.get("tab") or "reels"),
-                                              date_from, date_to, mp4).to_json())
+                                              date_from, date_to, mp4, str(data.get("quality") or "best")).to_json())
             elif path == "/api/batch":
                 urls = data.get("urls") or []
                 if not isinstance(urls, list) or not urls:
@@ -2174,6 +2302,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/app-update":
                 start_app_update()
                 self._send_json({"ok": True})
+            elif path == "/api/open-login":
+                open_in_browser("https://www.instagram.com/", load_settings().get("cookies_browser") or "")
+                self._send_json({"ok": True})
             elif path == "/api/open-privacy":
                 subprocess.Popen(["open", FULL_DISK_PANE])
                 self._send_json({"ok": True})
@@ -2184,6 +2315,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
         except ValueError as exc:
             self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except (BrokenPipeError, ConnectionResetError):  # the page went away before the answer
+            pass
+        except Exception as exc:  # without an answer the page only says "Load failed"
+            traceback.print_exc()
+            self._send_json({"error": f"Збій у YT Grab: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 def stop_all_jobs() -> None:
@@ -2191,8 +2327,7 @@ def stop_all_jobs() -> None:
         if job.status in ("queued", "running"):
             job.interrupted = True
         job.cancelled = True
-        if job.proc and job.proc.poll() is None:
-            job.proc.terminate()
+        stop_process(job.proc)
     save_jobs(jobs_snapshot())
 
 

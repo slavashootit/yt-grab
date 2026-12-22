@@ -33,6 +33,9 @@ jobs:
       - name: Check Python sources
         run: python3 -m py_compile app/*.py
 
+      - name: Tests
+        run: python3 -m unittest discover -s tests
+
       - name: Build app, DMG and ZIP
         run: bash macos/make-release.sh "${VERSION#v}"
 

@@ -47,7 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     var serverURL: URL?
     var logHandle: FileHandle?
     var quitting = false
-    var lineBuffer = ""
+    var lineBuffer = Data()
+    var restarts: [Date] = []  // when the engine was started again after a crash
 
     // MARK: lifecycle
 
@@ -229,8 +230,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let logURL = home.appendingPathComponent("app.log")
-        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        if restarts.isEmpty || !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
         logHandle = try? FileHandle(forWritingTo: logURL)
+        _ = try? logHandle?.seekToEnd()  // after a crash the log keeps its reason
 
         let appScript = resources.appendingPathComponent("app.py").path
         let process = Process()
@@ -262,8 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         process.standardError = pipe
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async { self?.handleServerOutput(text, raw: data) }
+            guard !data.isEmpty else { return }
+            DispatchQueue.main.async { self?.handleServerOutput(data) }
         }
         process.terminationHandler = { [weak self] proc in
             DispatchQueue.main.async { self?.serverExited(code: proc.terminationStatus) }
@@ -277,13 +281,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         }
     }
 
-    func handleServerOutput(_ text: String, raw: Data) {
+    func handleServerOutput(_ raw: Data) {
         logHandle?.write(raw)
-        // Pipe chunks can split a line: handle only complete lines, keep the rest for the next chunk.
-        lineBuffer += text
-        while let newline = lineBuffer.firstIndex(of: "\n") {
-            let line = String(lineBuffer[..<newline])
-            lineBuffer.removeSubrange(...newline)
+        // Pipe chunks can split a line, even in the middle of a Cyrillic letter: collect bytes, decode whole lines only.
+        lineBuffer.append(raw)
+        var text = ""
+        while let newline = lineBuffer.firstIndex(of: 0x0A) {
+            let line = String(decoding: lineBuffer[lineBuffer.startIndex..<newline], as: UTF8.self)
+            lineBuffer.removeSubrange(lineBuffer.startIndex...newline)
+            text += line + "\n"
             if line.hasPrefix(eventPrefix) {
                 handleEvent(String(line.dropFirst(eventPrefix.count)))
             }
@@ -300,6 +306,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     func serverExited(code: Int32) {
         server = nil
         guard !quitting else { return }
+        // A crash should not leave a dead window: start the engine again, unless it keeps falling over.
+        restarts = restarts.filter { Date().timeIntervalSince($0) < 300 }
+        if serverURL != nil && restarts.count < 3 {
+            restarts.append(Date())
+            serverURL = nil
+            serverOutput = ""
+            lineBuffer = Data()
+            startServer()
+            return
+        }
         let tail = serverOutput.split(separator: "\n").suffix(15).joined(separator: "\n")
         serverURL = nil
         showMessage("Рушій YT Grab зупинився (код \(code))",

@@ -25,13 +25,12 @@ def gallery_bin(own_dir: Path) -> str | None:
     return shutil.which("gallery-dl")
 
 
-def _cookies(browser: str) -> list[str]:
-    return ["--cookies-from-browser", browser] if browser else []
+def probe(binary: str, url: str, cookies: list[str]) -> dict | None:
+    """Return a photo-post description, or None when gallery-dl finds no files.
 
-
-def probe(binary: str, url: str, cookies_browser: str = "") -> dict | None:
-    """Return a photo-post description, or None when gallery-dl finds no files."""
-    proc = subprocess.run([binary, "-j", *_cookies(cookies_browser), url], capture_output=True, text=True, timeout=120)
+    cookies: ready command-line arguments (app.cookie_args), empty to ask without a login.
+    """
+    proc = subprocess.run([binary, "-j", *cookies, url], capture_output=True, text=True, timeout=120)
     try:
         messages = json.loads(proc.stdout or "[]")
     except ValueError:
@@ -80,9 +79,9 @@ def target_dir(out_dir: str, platform: str, info: dict) -> Path:
     return Path(out_dir) / _clean(platform or "Other", 40) / _clean(info.get("uploader", "Unknown"), 80) / name
 
 
-def download_cmd(binary: str, url: str, folder: Path, cookies_browser: str = "") -> list[str]:
+def download_cmd(binary: str, url: str, folder: Path, cookies: list[str]) -> list[str]:
     # Numbered files keep the carousel order; "00" is TikTok's slideshow soundtrack.
-    return [binary, "-D", str(folder), "-f", "{num:>02}.{extension}", *_cookies(cookies_browser), url]
+    return [binary, "-D", str(folder), "-f", "{num:>02}.{extension}", *cookies, url]
 
 
 # Instagram profiles: a few dozen latest posts are plenty and keep the account clear of rate limits.
@@ -93,8 +92,16 @@ def profile_dir(out_dir: str, username: str) -> Path:
     return Path(out_dir) / "Instagram" / _clean(username, 80)
 
 
-def profile_cmd(binary: str, username: str, tab: str, folder: Path, archive: Path, cookies_browser: str = "",
-                date_from: str = "", date_to: str = "") -> list[str]:
+def quality_args(quality: str) -> list[str]:
+    """Video quality for gallery-dl, which hands Instagram's videos over to yt-dlp. "res" is the shorter side,
+    so "1080" means 1080x1920 for a vertical reel."""
+    if not quality.isdigit():
+        return []
+    return ["-o", 'downloader.ytdl.raw-options={"format_sort": ["res:%d"]}' % int(quality)]
+
+
+def profile_cmd(binary: str, username: str, tab: str, folder: Path, archive: Path, cookies: list[str],
+                date_from: str = "", date_to: str = "", quality: str = "best") -> list[str]:
     """gallery-dl command for a profile's reels or posts, newest first, limited to a date range.
 
     --date-after stops at the first older post; pinned posts are skipped first so an old pinned
@@ -104,7 +111,7 @@ def profile_cmd(binary: str, username: str, tab: str, folder: Path, archive: Pat
     name = "{date:%Y-%m-%d}{description[:60]:? - //} [{post_shortcode}]"
     name += "{num:? #//>02}.{extension}" if tab == "posts" else ".{extension}"
     cmd = [binary, "-D", str(folder), "-f", name, "--download-archive", str(archive),
-           "-o", "pinned=false", "-o", f"max-posts={PROFILE_MAX_POSTS}", *_cookies(cookies_browser)]
+           "-o", "pinned=false", "-o", f"max-posts={PROFILE_MAX_POSTS}", *quality_args(quality), *cookies]
     if date_from:
         cmd += ["--date-after", date_from]
     if date_to:

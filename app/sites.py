@@ -117,13 +117,37 @@ _LOGIN = re.compile(
 )
 
 
+# Instagram answers a login it no longer accepts by sending the browser to its home, login or checkpoint page.
+DEAD_LOGIN = re.compile(r"redirect to (?:home|login|challenge) page", re.I)
+# Failures that usually pass by themselves; run_job tries these again without asking.
+TRANSIENT = re.compile(
+    r"timed? ?out|connection (?:reset|refused|aborted|broken)|remote end closed|failed to resolve|"
+    r"name resolution|network is (?:unreachable|down)|temporarily unavailable|incomplete ?read|"
+    r"http error 50[0234]|unexpected_eof|nodename nor servname", re.I)
+
+
 def friendly_error(raw: str, url: str, cookies_browser: str = "") -> str:
     """Translate a yt-dlp error line into a short Ukrainian hint; keeps the original for reference."""
-    text = (raw or "").strip()
+    text = re.sub(r"^\[[\w.-]+\]\[(?:error|warning)\]\s*", "", (raw or "").strip())  # gallery-dl's log prefix
     platform = detect(url)
     name = platform[1] if platform else "Сайт"
     hint = ""
-    if _LOGIN.search(text):
+    if DEAD_LOGIN.search(text):
+        if cookies_browser:
+            browser = cookies_browser.capitalize()
+            hint = (f"{name} просить підтвердити, що це ти. Відкрий {name} у {browser}, пройди перевірку" if "challenge" in text
+                    else f"Вхід в {name} у {browser} застарів. Увійди там знову")
+            hint += ", а тоді десь за пів хвилини натисни «Повторити»."
+        else:
+            hint = (f"{name} вимагає вхід. Відкрий Налаштування → «Cookies з браузера» "
+                    f"і обери браузер, у якому ти залогінений на {name}.")
+    elif re.search(r"user could not be found", text, re.I):
+        hint = f"{name} не показав цей профіль: або такого імені немає, або його видно лише після входу."
+    elif re.search(r"no space left|errno 28", text, re.I):
+        hint = "На диску закінчилося місце. Звільни його або зміни папку в Налаштуваннях і натисни «Повторити»."
+    elif TRANSIENT.search(text):
+        hint = f"{name} не відповів: перевір інтернет і натисни «Повторити»."
+    elif _LOGIN.search(text):
         if cookies_browser:
             hint = (f"{name} не пускає навіть з cookies з {cookies_browser}. Перевір, що в цьому браузері "
                     f"ти залогінений на {name}, і спробуй ще раз.")

@@ -87,6 +87,7 @@
 
   /* ---------- controls ---------- */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 16px; border-radius: 9px; background: var(--surface-3); font-weight: 600; transition: filter .12s, transform .06s, background .12s; white-space: nowrap; }
+  .btn[hidden] { display: none; }
   .btn:hover { background: #3a3632; }
   .btn:active { transform: scale(.98); }
   .btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: none; }
@@ -128,6 +129,11 @@
   .links { text-align: center; color: var(--faint); font-size: 12.5px; margin-bottom: 22px; }
   .batch { max-width: 680px; margin: 0 auto 24px; }
   .batch .row { margin-top: 10px; }
+  .batch-quality { margin-top: 12px; }
+  #view-home .result .period { margin-top: 16px; }
+  #view-home .result .profile-go { margin-top: 18px; }
+  .seg.seg-q.wrap { flex-wrap: wrap; width: fit-content; max-width: 100%; }
+  .head-actions { display: flex; gap: 8px; flex: none; }
   .batch .btn { margin-left: auto; }
   .alert { max-width: 680px; margin: 0 auto 18px; padding: 12px 14px; border-radius: 10px; background: #2c1714; border: 1px solid #5c2c24; color: #ffd3c9; }
   .alert.info { background: #1f1b17; border-color: #3b3128; color: #ece4d8; }
@@ -481,11 +487,8 @@
       <div class="links">YouTube, Instagram, TikTok, Threads і ще понад тисяча сайтів · <a href="#" id="batch-link">кілька посилань одразу</a> · <a href="#" id="txt-link">посилання з .txt</a><input type="file" id="txt-input" accept=".txt,.csv,text/plain" multiple hidden></div>
       <div class="batch" id="batch" hidden>
       <textarea class="field-input" id="batch-urls" rows="6" placeholder="Кожне посилання з нового рядка: YouTube, Instagram, TikTok і будь-що ще. Фото-пости й профілі Instagram теж"></textarea>
+      <div class="batch-quality"><div class="period-label" id="batch-quality-label">Якість для всієї пачки</div><div id="batch-quality"></div></div>
       <div class="row">
-        <select class="field-input" id="batch-quality">
-          <option value="best">Найкраща якість</option><option value="2160">До 4K</option><option value="1440">До 1440p</option>
-          <option value="1080">До 1080p</option><option value="720">До 720p</option><option value="audio">Лише аудіо (MP3)</option>
-        </select>
         <label class="check"><input type="checkbox" data-mp4> Одразу в MP4</label>
         <button class="btn primary" id="batch-go">Завантажити все</button>
       </div>
@@ -517,7 +520,7 @@
 
   <!-- queue -->
   <section class="view" id="view-queue">
-    <div class="page-head"><div><h2>Черга</h2><p class="lead" id="queue-lead">Завантаження, конвертація і субтитри</p></div><button class="btn" id="clear-btn">Прибрати завершені</button></div>
+    <div class="page-head"><div><h2>Черга</h2><p class="lead" id="queue-lead">Завантаження, конвертація і субтитри</p></div><div class="head-actions"><button class="btn" id="retry-all-btn" hidden></button><button class="btn" id="clear-btn">Прибрати завершені</button></div></div>
     <div id="jobs"></div>
     <div class="empty" id="jobs-empty" hidden>Тут з'являтимуться завантаження, конвертації й субтитри</div>
   </section>
@@ -883,6 +886,52 @@ function playlistTotal(info) {
   return info.more ? `${info.count}+ відео` : `${info.count} відео`;
 }
 
+// ---------- quality switch: one for a video, a playlist, a profile and a batch ----------
+const LIST_QUALITIES = [{ q: "best", label: "Найкраща" }, { q: 2160, label: "До 4K" }, { q: 1440, label: "До 2K" },
+  { q: 1080, label: "До 1080p" }, { q: 720, label: "До 720p" }, { q: "audio", label: "Звук" }];
+function qualitySeg(options, chosen, cls = "", labelledby = "") {
+  const buttons = options.map((o) => {
+    const on = String(o.q) === String(chosen);
+    return `<button type="button" role="radio" data-q="${o.q}" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="${on ? "on" : ""}">${esc(o.label)}</button>`;
+  }).join("");
+  return `<div class="seg seg-q ${cls}" role="radiogroup" ${labelledby ? `aria-labelledby="${labelledby}"` : 'aria-label="Якість"'}>${buttons}</div>`;
+}
+function bindQualitySeg(box, onChoose) {
+  const choose = (b) => {
+    box.querySelectorAll("button").forEach((x) => {
+      const on = x === b;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-checked", on);
+      x.tabIndex = on ? 0 : -1;
+    });
+    onChoose(b.dataset.q);
+  };
+  box.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) choose(b); });
+  box.addEventListener("keydown", (ev) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
+    const all = [...box.querySelectorAll("button")];
+    const i = all.findIndex((x) => x.classList.contains("on"));
+    const next = all[(i + (ev.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+    choose(next);
+    next.focus();
+    ev.preventDefault();
+  });
+}
+// The quality chosen last time on this site ("batch" for lists of links), if the list offers it.
+function rememberedQuality(key) {
+  const saved = (((state.settings || {}).site_quality) || {})[key];
+  if (LIST_QUALITIES.some((o) => String(o.q) === saved)) return saved;
+  const lower = LIST_QUALITIES.find((o) => +o.q && +o.q <= +saved);
+  return lower ? String(lower.q) : "best";
+}
+function rememberQuality(key, quality) {
+  api("/api/settings", { site_quality: { [key]: String(quality) } })
+    .then((saved) => { state.settings = saved; }).catch(() => {});
+}
+function qualityWords(q) {
+  return q === "best" ? "найкраща якість" : q === "audio" ? "лише звук, MP3" : "до " + resName(+q);
+}
+
 function renderResult() {
   const info = state.info;
   if (!info) return;
@@ -913,8 +962,7 @@ function renderResult() {
     if (!options.length) options.push({ q: "best", label: "Найкраща", size: "" });
     options.forEach((o, i) => { o.h = heights[i] ? heights[i].height : 0; });
   } else {
-    options = [{ q: "best", label: "Найкраща" }, { q: 2160, label: "До 4K" }, { q: 1440, label: "До 2K" },
-      { q: 1080, label: "До 1080p" }, { q: 720, label: "До 720p" }];
+    options = LIST_QUALITIES.slice(0, -1).map((o) => ({ ...o }));
   }
   options.push({ q: "audio", label: "Звук", size: ["MP3 320 kbps", fmtSize(info.audio_size)].filter(Boolean).join(" · "), bytes: info.audio_size || 0 });
   state.clip = null;
@@ -935,7 +983,6 @@ function renderResult() {
   const sub = [info.platform, info.uploader, isList ? playlistTotal(info) : ""].filter(Boolean).map(esc).join(" · ");
   const thumb = info.thumbnail ? imgTag(info.thumbnail, "") : "";
   const dur = info.duration ? `<span class="hero-dur num">${fmtDuration(info.duration)}</span>` : "";
-  const seg = options.map((o) => `<button type="button" role="radio" data-q="${o.q}" aria-checked="${String(o.q) === state.choice}" tabindex="${String(o.q) === state.choice ? 0 : -1}" class="${String(o.q) === state.choice ? "on" : ""}">${esc(o.label)}</button>`).join("");
   let list = "";
   if (isList) {
     const entries = (info.entries || []).map((e, i) =>
@@ -946,32 +993,12 @@ function renderResult() {
   $("#result").innerHTML = `<div class="preview">
     <div class="hero-card">${thumb}<div class="hero-cap"><div><div class="hero-title selectable">${esc(info.title)}</div><div class="hero-sub">${sub}</div></div>${dur}</div></div>
     ${isList ? periodHtml("all") : ""}
-    <div class="pick num"><div class="seg seg-q" role="radiogroup" aria-label="Якість">${seg}</div><span class="pick-size" id="pick-size"></span>
+    <div class="pick num">${qualitySeg(options, state.choice)}<span class="pick-size" id="pick-size"></span>
       <button class="btn primary big" id="dl-go">${ICONS.download}${isList ? "Завантажити все" : "Завантажити"}</button></div>
     <div class="pick-foot">${mp4Toggle()}${info.can_photos ? '<button class="chip-btn" id="photos-all">Усе з поста, разом з фото</button>' : ""}${!isList && info.duration ? clipHtml(info.duration) : ""}</div>
     ${list}</div>`;
   const refresh = () => { $("#pick-size").textContent = sizeText(); if (state.clipUpdate) state.clipUpdate(); };
-  const segBox = $("#result .seg-q");
-  const choose = (b) => {
-    state.choice = b.dataset.q;
-    segBox.querySelectorAll("button").forEach((x) => {
-      const on = x === b;
-      x.classList.toggle("on", on);
-      x.setAttribute("aria-checked", on);
-      x.tabIndex = on ? 0 : -1;
-    });
-    refresh();
-  };
-  segBox.addEventListener("click", (ev) => { const b = ev.target.closest("button"); if (b) choose(b); });
-  segBox.addEventListener("keydown", (ev) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
-    const all = [...segBox.querySelectorAll("button")];
-    const i = all.findIndex((x) => x.classList.contains("on"));
-    const next = all[(i + (ev.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
-    choose(next);
-    next.focus();
-    ev.preventDefault();
-  });
+  bindQualitySeg($("#result .seg-q"), (q) => { state.choice = q; refresh(); });
   $("#dl-go").addEventListener("click", () => download(state.choice));
   bindMp4Toggle($("#result"));
   bindPeriod($("#result"), refresh);
@@ -1056,8 +1083,7 @@ async function download(quality) {
   const part = clip ? { section_from: clip[0], section_to: clip[1] } : {};
   try {
     await api("/api/download", { url: state.url, title: state.info && state.info.title, kind: state.info && state.info.kind, thumbnail: (state.info && state.info.thumbnail) || "", quality, mp4: wantMp4(), ...dates, ...part });
-    api("/api/settings", { site_quality: { [siteKey(state.url)]: String(quality) } })
-      .then((saved) => { state.settings = saved; }).catch(() => {});
+    rememberQuality(siteKey(state.url), quality);
     toast(`Додано в чергу: ${qualityLabel(quality)}${wantMp4() && quality !== "audio" ? " → MP4" : ""}${dates.date_from || dates.date_to ? " · " + periodText(dates) : ""}${clip ? ` · шматок ${clip[0]}–${clip[1]}` : ""}`);
     loadJobs();
   } catch (e) { toast(e.message); }
@@ -1112,6 +1138,7 @@ function periodText(d) {
 // ---------- Instagram profile ----------
 function renderProfile(info) {
   state.profileTab = info.tab || "reels";
+  state.choice = rememberedQuality("instagram");
   const warn = !info.has_gallery
     ? `<div class="alert">Для профілів потрібен gallery-dl. Відкрий Налаштування й натисни «Оновити компоненти».<br><button class="btn primary" data-goto="settings">Відкрити налаштування</button></div>`
     : !info.has_cookies
@@ -1126,6 +1153,7 @@ function renderProfile(info) {
       ${warn}
       <div class="period"><div class="period-label">Що качати</div><div class="seg" data-tabs>${tabs}</div></div>
       ${periodHtml("30")}
+      <div class="period"><div class="period-label" id="profile-quality-label">Якість відео</div>${qualitySeg(LIST_QUALITIES, state.choice, "wrap", "profile-quality-label")}</div>
       <button class="q best profile-go" id="profile-go"><b></b><span></span></button>
       <div class="profile-note">Беру до ${info.max_posts} останніх постів, закріплені пропускаю. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
     </div></div>`;
@@ -1133,8 +1161,9 @@ function renderProfile(info) {
     const d = state.period === "custom" ? { date_from: $("#result [data-from]").value, date_to: $("#result [data-to]").value } : null;
     const span = state.period === "all" ? `останні ${info.max_posts}` : d ? periodText(d) || "свої дати" : PERIODS.find((p) => p[0] === state.period)[1].replace(/^(\d)/, "за $1");
     $("#profile-go b").textContent = `Скачати ${state.profileTab === "posts" ? "пости" : "рілси"}`;
-    $("#profile-go span").textContent = span + " · найкраща якість";
+    $("#profile-go span").textContent = span + " · " + qualityWords(state.choice);
   };
+  bindQualitySeg($("#result .seg-q"), (q) => { state.choice = q; update(); });
   $("#result [data-tabs]").addEventListener("click", (ev) => {
     const b = ev.target.closest("button");
     if (!b) return;
@@ -1150,7 +1179,8 @@ function renderProfile(info) {
     const dates = periodDates();
     if (!dates) return;
     try {
-      await api("/api/profile", { url: state.url, tab: state.profileTab, mp4: wantMp4(), ...dates });
+      await api("/api/profile", { url: state.url, tab: state.profileTab, quality: state.choice, mp4: wantMp4(), ...dates });
+      rememberQuality("instagram", state.choice);
       toast("Профіль додано в чергу");
       show("queue");
     } catch (e) { toast(e.message); }
@@ -1159,10 +1189,18 @@ function renderProfile(info) {
 
 // ---------- batch ----------
 bindMp4Toggle($("#batch"));
+let batchQuality = "best";
+function renderBatchQuality() {
+  batchQuality = rememberedQuality("batch");
+  $("#batch-quality").innerHTML = qualitySeg(LIST_QUALITIES, batchQuality, "wrap", "batch-quality-label");
+  bindQualitySeg($("#batch-quality .seg-q"), (q) => { batchQuality = q; rememberQuality("batch", q); });
+}
+renderBatchQuality();
 $("#batch-link").addEventListener("click", (ev) => {
   ev.preventDefault();
   $("#batch").hidden = !$("#batch").hidden;
   $("#batch [data-mp4]").checked = wantMp4();
+  renderBatchQuality();
   if (!$("#batch").hidden) $("#batch-urls").focus();
 });
 // Mirrors sites.instagram_profile: a bare profile link, optionally with /reels/ or /posts/.
@@ -1199,7 +1237,7 @@ $("#batch-go").addEventListener("click", async () => {
   const btn = $("#batch-go");
   btn.disabled = true;
   try {
-    const res = await api("/api/batch", { urls, quality: $("#batch-quality").value, mp4: wantMp4(), ...profiles });
+    const res = await api("/api/batch", { urls, quality: batchQuality, mp4: wantMp4(), ...profiles });
     renderBatchResult(res);
     // Keep only the links that did not go through, so they can be fixed and sent again.
     $("#batch-urls").value = res.errors.map((e) => e.url).join("\n");
@@ -1227,7 +1265,7 @@ function jobTag(j) {
   if (j.kind === "convert") return "→ " + esc(j.quality);
   if (j.kind === "transcribe") return "SRT · " + esc(j.quality);
   if (j.kind === "photos") return "фото";
-  if (j.kind === "profile") return j.quality === "posts" ? "пости" : "рілси";
+  if (j.kind === "profile") return (j.quality === "posts" ? "пости" : "рілси") + (j.video_quality && j.video_quality !== "best" ? " · " + esc(qualityWords(j.video_quality)) : "");
   const clip = j.section ? `шматок ${fmtDuration(j.section[0]) || "0:00"}–${fmtDuration(j.section[1])} · ` : "";
   return clip + esc(qualityLabel(j.quality)) + (j.mp4 ? " → MP4" : "");
 }
@@ -1324,6 +1362,8 @@ function updateDockCard(el, j, compact, actions) {
   prog.style.strokeDasharray = `${(len * pct) / 100} ${len}`;
   el.querySelector(".dbadge").textContent = status === "queued" ? "В черзі" : status === "running" ? (j.converting ? (j.conv ? `MP4 ${j.conv.done}/${j.conv.total}` : "MP4") : Math.round(pct) + "%")
     : status === "done" ? "Готово" : status === "error" ? "Помилка" : "";
+  const placeholder = el.querySelector(".dph");
+  if (j.thumbnail && placeholder) placeholder.outerHTML = imgTag(j.thumbnail, "");  // known only once the download has started
   const title = el.querySelector(".dtitle");
   if (title.textContent !== j.title) { title.textContent = j.title; title.title = j.title; }
   const meta = dockMeta(j);
@@ -1376,10 +1416,12 @@ const queueCards = new Map();
 function queueActions(j) {
   const last = j.files.length ? j.files[j.files.length - 1] : "";
   const ready = j.status === "done" && !j.converting;  // wait until the automatic MP4 has replaced the original
+  const login = j.status === "error" && /^(Вхід в Instagram|Instagram просить підтвердити)/.test(j.error);
   return [
+    login ? '<button class="chip-btn accent" type="button" data-qact="login">Увійти в Instagram</button>' : "",
     j.status === "running" || j.status === "queued" ? '<button class="chip-btn" type="button" data-qact="cancel">Скасувати</button>' : "",
     j.retry && /онови yt-dlp/i.test(j.error) ? '<button class="chip-btn accent" type="button" data-qact="update">Оновити yt-dlp і повторити</button>' : "",
-    j.retry ? `<button class="chip-btn${j.status === "error" ? " accent" : ""}" type="button" data-qact="retry">Повторити</button>` : "",
+    j.retry ? `<button class="chip-btn${j.status === "error" && !login ? " accent" : ""}" type="button" data-qact="retry">Повторити</button>` : "",
     ready && j.kind === "download" && j.quality !== "audio" && j.files.length === 1 && !/\.mp4$/i.test(j.files[0]) ? '<button class="chip-btn" type="button" data-qact="mp4">→ MP4</button>' : "",
     ready && (j.kind === "download" || j.kind === "convert") && j.files.length === 1 ? '<button class="chip-btn" type="button" data-qact="subs" title="Субтитри й підсумок розмови">→ SRT і підсумок</button>' : "",
     ready && last ? '<button class="chip-btn" type="button" data-qact="reveal">Показати</button>' : "",
@@ -1415,6 +1457,9 @@ function renderQueue(list) {
     meta.title = [j.error, j.note].filter(Boolean).join("\n");
   });
   $("#jobs-empty").hidden = list.length > 0;
+  const failed = list.filter((j) => j.retry && j.status === "error").length;
+  $("#retry-all-btn").hidden = failed < 2;
+  $("#retry-all-btn").textContent = `Повторити всі з помилкою · ${failed}`;
 }
 $("#jobs").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-qact]");
@@ -1424,6 +1469,7 @@ $("#jobs").addEventListener("click", async (ev) => {
   const act = b.dataset.qact;
   try {
     if (act === "cancel") await api("/api/cancel", { id: j.id });
+    if (act === "login") return await api("/api/open-login", {});
     if (act === "retry" || act === "update") {
       await api("/api/retry", { id: j.id, update: act === "update" });
       toast(act === "update" ? "Оновлюю yt-dlp, потім повторю завантаження" : "Повторюю");
@@ -1434,6 +1480,17 @@ $("#jobs").addEventListener("click", async (ev) => {
     if (act === "settings") return show("settings");
     loadJobs();
   } catch (e) { toast(e.message); }
+});
+$("#retry-all-btn").addEventListener("click", async () => {
+  const failed = state.jobs.filter((j) => !j.auto && j.retry && j.status === "error").reverse();  // oldest first, as they were added
+  $("#retry-all-btn").disabled = true;
+  let started = 0;
+  for (const j of failed) {
+    try { await api("/api/retry", { id: j.id }); started++; } catch { /* its card stays with the reason */ }
+  }
+  $("#retry-all-btn").disabled = false;
+  toast(`Повторюю: ${started}`);
+  loadJobs();
 });
 $("#clear-btn").addEventListener("click", async () => { await api("/api/clear", {}); loadJobs(); });
 
@@ -1772,6 +1829,7 @@ function useUrls(urls) {
     $("#url-form").requestSubmit();
     return;
   }
+  if ($("#batch").hidden) renderBatchQuality();
   $("#batch").hidden = false;
   const current = $("#batch-urls").value.trim();
   $("#batch-urls").value = (current ? current + "\n" : "") + urls.join("\n");
