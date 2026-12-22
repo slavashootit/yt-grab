@@ -880,6 +880,8 @@ def queue_mp4(job: Job, cfg: dict) -> None:
     if not job.converting:
         job.children = []  # a retried download starts its "файл N з M" count afresh
     for path in job.files:
+        if not job.mp4:  # "Без MP4" was pressed while the files were being queued
+            break
         if Path(path).suffix.lower() in AUDIO_EXT | IMAGE_EXT:
             continue
         try:
@@ -892,7 +894,7 @@ def queue_mp4(job: Job, cfg: dict) -> None:
             queued += 1
         except ValueError as exc:
             job.note = f"Не вдалося поставити в MP4: {exc}"
-    if queued:
+    if queued and job.mp4:
         job.note = f"Конвертую в MP4: {queued}" + (f" · вже MP4: {skipped}" if skipped else "")
 
 
@@ -1001,7 +1003,7 @@ def report_to_parent(job: Job, src: Path, dst: Path) -> None:
         if failed:
             parent.note = f"MP4 не вдався: {job.error[:160]}"
         elif parent.converting == 0 and not parent.note.startswith("MP4 не вдався"):
-            parent.note = "Готово в MP4" if job.status == "done" else ""
+            parent.note = "Готово в MP4" if parent.mp4 and job.status == "done" else ""
 
 
 def start_convert(path: str, preset: str, res: str, replace: bool = False, parent: Job | None = None) -> Job:
@@ -1815,6 +1817,17 @@ def cancel_job(job_id: str) -> None:
         job.status = "cancelled"
 
 
+def skip_mp4(job_id: str) -> None:
+    """"Без MP4" on a card: keep the files as downloaded. The download itself goes on."""
+    job = jobs.get(job_id)
+    if not job:
+        raise ValueError("Завдання не знайдено")
+    job.mp4 = False
+    for child in list(job.children):
+        if child.status in ("queued", "running"):
+            cancel_job(child.id)
+
+
 # ---------- retry ----------
 
 def retry_job(job_id: str) -> Job:
@@ -2244,6 +2257,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(job.to_json())
             elif path == "/api/cancel":
                 cancel_job(str(data.get("id", "")))
+                self._send_json({"ok": True})
+            elif path == "/api/skip-mp4":
+                skip_mp4(str(data.get("id", "")))
                 self._send_json({"ok": True})
             elif path == "/api/clear":
                 with jobs_lock:

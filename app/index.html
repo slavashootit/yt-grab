@@ -489,7 +489,7 @@
       <textarea class="field-input" id="batch-urls" rows="6" placeholder="Кожне посилання з нового рядка: YouTube, Instagram, TikTok і будь-що ще. Фото-пости й профілі Instagram теж"></textarea>
       <div class="batch-quality"><div class="period-label" id="batch-quality-label">Якість для всієї пачки</div><div id="batch-quality"></div></div>
       <div class="row">
-        <label class="check"><input type="checkbox" data-mp4> Одразу в MP4</label>
+        <label class="check"><input type="checkbox" data-mp4><span>Одразу в MP4 <span class="muted small">— довше, потрібно для монтажу й QuickTime</span></span></label>
         <button class="btn primary" id="batch-go">Завантажити все</button>
       </div>
       <div class="batch-profiles" id="batch-profiles" hidden>
@@ -1061,7 +1061,7 @@ async function downloadPhotos(info) {
 }
 function mp4Toggle() {
   const on = state.settings && state.settings.auto_mp4 ? "checked" : "";
-  return `<label class="check mp4-toggle"><input type="checkbox" data-mp4 ${on}><span>Одразу в MP4 <span class="muted">— найкраща якість, потім MP4 для монтажу й плеєрів</span></span></label>`;
+  return `<label class="check mp4-toggle"><input type="checkbox" data-mp4 ${on}><span>Одразу в MP4 <span class="muted">— довше: після завантаження ще й конвертую. Потрібно для монтажу й QuickTime</span></span></label>`;
 }
 function bindMp4Toggle(root) {
   root.querySelectorAll("[data-mp4]").forEach((box) => box.addEventListener("change", async () => {
@@ -1154,6 +1154,7 @@ function renderProfile(info) {
       <div class="period"><div class="period-label">Що качати</div><div class="seg" data-tabs>${tabs}</div></div>
       ${periodHtml("30")}
       <div class="period"><div class="period-label" id="profile-quality-label">Якість відео</div>${qualitySeg(LIST_QUALITIES, state.choice, "wrap", "profile-quality-label")}</div>
+      ${mp4Toggle()}
       <button class="q best profile-go" id="profile-go"><b></b><span></span></button>
       <div class="profile-note">Беру до ${info.max_posts} останніх постів. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
     </div></div>`;
@@ -1164,6 +1165,7 @@ function renderProfile(info) {
     $("#profile-go span").textContent = span + " · " + qualityWords(state.choice);
   };
   bindQualitySeg($("#result .seg-q"), (q) => { state.choice = q; update(); });
+  bindMp4Toggle($("#result"));
   $("#result [data-tabs]").addEventListener("click", (ev) => {
     const b = ev.target.closest("button");
     if (!b) return;
@@ -1265,7 +1267,7 @@ function jobTag(j) {
   if (j.kind === "convert") return "→ " + esc(j.quality);
   if (j.kind === "transcribe") return "SRT · " + esc(j.quality);
   if (j.kind === "photos") return "фото";
-  if (j.kind === "profile") return (j.quality === "posts" ? "пости" : "рілси") + (j.video_quality && j.video_quality !== "best" ? " · " + esc(qualityWords(j.video_quality)) : "");
+  if (j.kind === "profile") return (j.quality === "posts" ? "пости" : "рілси") + (j.video_quality && j.video_quality !== "best" ? " · " + esc(qualityWords(j.video_quality)) : "") + (j.mp4 ? " → MP4" : "");
   const clip = j.section ? `шматок ${fmtDuration(j.section[0]) || "0:00"}–${fmtDuration(j.section[1])} · ` : "";
   return clip + esc(qualityLabel(j.quality)) + (j.mp4 ? " → MP4" : "");
 }
@@ -1370,6 +1372,7 @@ function updateDockCard(el, j, compact, actions) {
   if (el.querySelector(".dmeta").textContent !== meta) el.querySelector(".dmeta").textContent = meta;
   const busy = j.status === "running" || j.status === "queued";
   const acts = actions !== undefined ? actions : busy ? '<button class="chip-btn" type="button" data-dact="cancel">Скасувати</button>'
+    : j.converting ? NO_MP4_BUTTON.replace("ACT", "data-dact")
     : j.retry ? '<button class="chip-btn accent" type="button" data-dact="retry">Повторити</button>'
     : status === "done" && j.files.length ? '<button class="chip-btn" type="button" data-dact="reveal">Показати</button>' : "";
   const box = el.querySelector(".dact");
@@ -1404,6 +1407,7 @@ $("#dock-list").addEventListener("click", async (ev) => {
   if (!j) return;
   try {
     if (b.dataset.dact === "cancel") await api("/api/cancel", { id: j.id });
+    if (b.dataset.dact === "nomp4") { await api("/api/skip-mp4", { id: j.id }); toast("Лишаю файли без конвертації"); }
     if (b.dataset.dact === "retry") { await api("/api/retry", { id: j.id }); toast("Повторюю"); }
     if (b.dataset.dact === "reveal") return openFile(j.files[j.files.length - 1], true);
     loadJobs();
@@ -1413,6 +1417,7 @@ bindGoto($(".dock"));
 
 // Full queue: the same cards, wide, with every action.
 const queueCards = new Map();
+const NO_MP4_BUTTON = '<button class="chip-btn" type="button" ACT="nomp4" title="Не конвертувати: файли лишаться такими, як скачались">Без MP4</button>';
 function queueActions(j) {
   const last = j.files.length ? j.files[j.files.length - 1] : "";
   const ready = j.status === "done" && !j.converting;  // wait until the automatic MP4 has replaced the original
@@ -1420,6 +1425,7 @@ function queueActions(j) {
   return [
     login ? '<button class="chip-btn accent" type="button" data-qact="login">Увійти в Instagram</button>' : "",
     j.status === "running" || j.status === "queued" ? '<button class="chip-btn" type="button" data-qact="cancel">Скасувати</button>' : "",
+    j.converting || (j.mp4 && (j.status === "running" || j.status === "queued")) ? NO_MP4_BUTTON.replace("ACT", "data-qact") : "",
     j.retry && /онови yt-dlp/i.test(j.error) ? '<button class="chip-btn accent" type="button" data-qact="update">Оновити yt-dlp і повторити</button>' : "",
     j.retry ? `<button class="chip-btn${j.status === "error" && !login ? " accent" : ""}" type="button" data-qact="retry">Повторити</button>` : "",
     ready && j.kind === "download" && j.quality !== "audio" && j.files.length === 1 && !/\.mp4$/i.test(j.files[0]) ? '<button class="chip-btn" type="button" data-qact="mp4">→ MP4</button>' : "",
@@ -1469,6 +1475,7 @@ $("#jobs").addEventListener("click", async (ev) => {
   const act = b.dataset.qact;
   try {
     if (act === "cancel") await api("/api/cancel", { id: j.id });
+    if (act === "nomp4") { await api("/api/skip-mp4", { id: j.id }); toast("Лишаю файли без конвертації"); }
     if (act === "login") return await api("/api/open-login", {});
     if (act === "retry" || act === "update") {
       await api("/api/retry", { id: j.id, update: act === "update" });

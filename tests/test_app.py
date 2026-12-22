@@ -213,6 +213,24 @@ time.sleep(60)""")
             return not out or out.startswith("Z")
         self.assertTrue(wait_for(gone), "ffmpeg-like child is still running")
 
+    def test_no_mp4_stops_conversions_and_keeps_the_files(self):
+        self.patch(app, "run_convert", lambda job: None)
+        self.patch(app.converter, "probe", lambda path: {"path": path, "duration": 1, "width": 1080, "height": 1920, "vcodec": "vp9",
+                                                         "hdr": False, "acodec": "aac", "channels": 2, "transfer": None})
+        parent = app.Job("https://example.com/v", "", "best", False)
+        app.jobs[parent.id] = parent
+        for n in range(3):
+            path = HOME / f"{n}.webm"
+            path.write_bytes(b"x")
+            parent.files.append(str(path))
+        parent.mp4 = True
+        app.queue_mp4(parent, {})
+        self.assertEqual(len(parent.children), 3)
+        app.skip_mp4(parent.id)
+        self.assertEqual({c.status for c in parent.children}, {"cancelled"})
+        self.assertFalse(parent.mp4)
+        self.assertTrue(all(Path(f).exists() for f in parent.files))
+
     def test_cancel_while_the_post_is_looked_up(self):
         mark = HOME / "started"
         job = app.Job("https://www.instagram.com/p/a/", "", "photos", False, kind="photos")
