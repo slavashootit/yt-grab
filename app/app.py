@@ -1300,10 +1300,13 @@ def run_gallery(job: Job, cmd: list[str], cfg: dict, total: int = 0) -> tuple[in
         line = raw.strip()
         existed = line.startswith("# ")  # "# " marks files that were already there (or in the archive)
         path = line[2:] if existed else line
+        if existed and total == 0:
+            # In the archive already, maybe in another folder: a reel two people posted together belongs to both
+            # profiles. Say so, or a long run of them looks as if the download had frozen.
+            skipped += 1
+            job.current = f"уже скачано раніше: {skipped}, дивлюсь далі"
+            continue
         if path and os.path.isfile(path):
-            if existed and total == 0:
-                skipped += 1
-                continue
             job.files.append(path)
             job.current = Path(path).name
             # Profiles have no known total: let the bar creep towards the end as files arrive.

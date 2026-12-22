@@ -138,6 +138,14 @@ class Period(Base):
         self.assertIn(f"max-posts={photos.PERIOD_MAX_POSTS}", cmd("2026-09-01"))
         self.assertIn(f"max-posts={photos.PROFILE_MAX_POSTS}", cmd(""))
 
+    def test_reels_saved_from_another_profile_are_counted(self):
+        """gallery-dl prints "# path" for them, and that path does not exist in this profile's folder."""
+        self.patch(photos, "gallery_bin", lambda own: self.script("gallery", 'print("# /nowhere/a.mp4\\n# /nowhere/b.mp4", flush=True); time.sleep(1)'))
+        job = app.start_profile(IG, "reels", "2026-09-01", "", False)
+        self.assertTrue(wait_for(lambda: job.current.startswith("уже скачано раніше: 2")), job.current)
+        self.assertTrue(wait_for(lambda: job.status == "done"))
+        self.assertEqual((job.note, job.error), ("Уже були завантажені раніше: 2", "Нових постів немає"))
+
     def test_reaching_the_limit_is_said_aloud(self):
         self.patch(photos, "PERIOD_MAX_POSTS", 5)
         files = [HOME / f"2026-12-0{n} - a [Abcdefg{n}].mp4" for n in range(1, 6)]
