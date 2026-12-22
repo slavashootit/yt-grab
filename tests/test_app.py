@@ -102,6 +102,37 @@ class Quality(Base):
         self.assertEqual((len(res["added"]), len(res["errors"])), (app.BATCH_LIMIT, 3))
 
 
+class Period(Base):
+    def downloaded(self, days, date_from="2026-09-01"):
+        """What gallery-dl's --post-filter lets through, evaluated the way gallery-dl does it."""
+        import datetime
+
+        class Stop(Exception):
+            pass
+
+        def abort():
+            raise Stop
+        code, scope, kept = compile(photos.since_filter(date_from), "<filter>", "eval"), {"datetime": datetime.datetime, "abort": abort}, []
+        for seen, day in enumerate(days, 1):
+            try:
+                if eval(code, scope, {"date": datetime.datetime.fromisoformat(day)}):
+                    kept.append(day)
+            except Stop:
+                return kept, seen
+        return kept, len(days)
+
+    def test_old_pinned_posts_do_not_end_the_scan(self):
+        kept, seen = self.downloaded(["2025-12-11", "2025-11-05", "2026-12-22", "2026-12-20", "2026-08-01", "2026-07-01", "2026-06-01"])
+        self.assertEqual((kept, seen), (["2026-12-22", "2026-12-20"], 6))
+
+    def test_command_uses_the_filter_only_with_a_start_date(self):
+        def cmd(date_from):
+            return photos.profile_cmd("g", "u", "reels", HOME, HOME / "a", [], date_from)
+        self.assertNotIn("--date-after", cmd("2026-09-01"))
+        self.assertIn("--post-filter", cmd("2026-09-01"))
+        self.assertIn("pinned=false", cmd(""))
+
+
 class Errors(Base):
     def test_expired_login(self):
         text = sites.friendly_error(DEAD, IG, "chrome")
@@ -205,6 +236,13 @@ class Progress(Base):
 
 
 class Files(Base):
+    def test_safari_access(self):
+        self.assertFalse(app.cookies_readable("safari"))
+        path = HOME / app.SAFARI_COOKIES[0]
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"cook")
+        self.assertTrue(app.cookies_readable("safari"))
+
     def test_settings_are_private_and_leave_no_temporary_files(self):
         app.save_settings({"groq_api_key": "k"})
         self.assertEqual(app.SETTINGS_FILE.stat().st_mode & 0o777, 0o600)

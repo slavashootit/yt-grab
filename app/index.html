@@ -1155,7 +1155,7 @@ function renderProfile(info) {
       ${periodHtml("30")}
       <div class="period"><div class="period-label" id="profile-quality-label">Якість відео</div>${qualitySeg(LIST_QUALITIES, state.choice, "wrap", "profile-quality-label")}</div>
       <button class="q best profile-go" id="profile-go"><b></b><span></span></button>
-      <div class="profile-note">Беру до ${info.max_posts} останніх постів, закріплені пропускаю. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
+      <div class="profile-note">Беру до ${info.max_posts} останніх постів. Instagram відповідає повільно, тож кілька десятків рілсів качаються кілька хвилин. Повторний запуск докачає лише нові.</div>
     </div></div>`;
   const update = () => {
     const d = state.period === "custom" ? { date_from: $("#result [data-from]").value, date_to: $("#result [data-to]").value } : null;

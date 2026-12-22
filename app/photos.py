@@ -100,20 +100,35 @@ def quality_args(quality: str) -> list[str]:
     return ["-o", 'downloader.ytdl.raw-options={"format_sort": ["res:%d"]}' % int(quality)]
 
 
+# Pinned posts Instagram allows on top of a profile.
+MAX_PINNED = 3
+
+
+def since_filter(date_from: str) -> str:
+    """gallery-dl --post-filter: skip posts older than date_from, stop once there are more of them than can be pinned."""
+    year, month, day = (int(part) for part in date_from.split("-"))
+    return (f"date >= datetime({year}, {month}, {day}) or "
+            "(globals().update(old_posts=globals().get('old_posts', 0) + 1) or "
+            f"globals()['old_posts'] > {MAX_PINNED}) and abort()")
+
+
 def profile_cmd(binary: str, username: str, tab: str, folder: Path, archive: Path, cookies: list[str],
                 date_from: str = "", date_to: str = "", quality: str = "best") -> list[str]:
     """gallery-dl command for a profile's reels or posts, newest first, limited to a date range.
 
-    --date-after stops at the first older post; pinned posts are skipped first so an old pinned
-    reel at the top cannot end the scan early. --date-before is exclusive, so callers pass the day
+    Not --date-after: it stops at the very first older post, and Instagram puts up to three pinned ones, often
+    a year old, on top (gallery-dl does not see that they are pinned), so a whole period came out empty.
+    --date-before is exclusive, so callers pass the day
     after the last wanted one.
     """
     name = "{date:%Y-%m-%d}{description[:60]:? - //} [{post_shortcode}]"
     name += "{num:? #//>02}.{extension}" if tab == "posts" else ".{extension}"
     cmd = [binary, "-D", str(folder), "-f", name, "--download-archive", str(archive),
-           "-o", "pinned=false", "-o", f"max-posts={PROFILE_MAX_POSTS}", *quality_args(quality), *cookies]
+           "-o", f"max-posts={PROFILE_MAX_POSTS}", *quality_args(quality), *cookies]
     if date_from:
-        cmd += ["--date-after", date_from]
+        cmd += ["--post-filter", since_filter(date_from)]
+    else:
+        cmd += ["-o", "pinned=false"]
     if date_to:
         cmd += ["--date-before", date_to]
     return cmd + [f"https://www.instagram.com/{username}/{tab}/"]

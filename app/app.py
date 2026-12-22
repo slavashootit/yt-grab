@@ -307,9 +307,21 @@ COOKIE_DIRS = {
 }
 
 
+SAFARI_COOKIES = ("Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies",
+                  "Library/Cookies/Cookies.binarycookies")
+
+
 def cookies_readable(browser: str) -> bool:
     """macOS may hide another app's data from YT Grab (privacy protection) even though the file
     exists; yt-dlp then fails every request with "could not find ... cookies database"."""
+    if browser.lower() == "safari":
+        for cookies in SAFARI_COOKIES:
+            try:
+                with open(Path.home() / cookies, "rb"):
+                    return True
+            except OSError:
+                continue
+        return False
     sub = COOKIE_DIRS.get(browser.split(":")[0].lower())
     if not sub:
         return True
